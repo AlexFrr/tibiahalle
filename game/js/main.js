@@ -134,6 +134,7 @@ function setupModals() {
   $('setSpeed').onchange = () => client && client.send({ r: 'say', text: '/speed ' + $('setSpeed').value });
   $('setTibiaRange').onchange = () => client && client.send({ r: 'say', text: '/tibiarange' });
   const doName = () => { const v = $('setName').value.trim(); if (!v) return; store.set('name', v); if (client) client.send({ r: 'say', text: '/name ' + v }); };
+  $('setUpdate').onclick = () => { $('settingsWin').classList.add('hidden'); forceUpdate(); };
   $('setNameBtn').onclick = doName; $('setName').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') doName(); });
   panels = new Panels(store); const cc = panels.counts(); $('setColsL').value = cc.L; $('setColsR').value = cc.R;
   $('setColsL').onchange = $('setColsR').onchange = () => panels.setCounts(+$('setColsL').value, +$('setColsR').value);
@@ -409,7 +410,7 @@ function enterGame(sendFn) {
   $('gamesMenu').addEventListener('mousedown', e => { if (e.target.id === 'gamesMenu') $('gamesMenu').classList.add('hidden'); });
   $('gamesListToggle').checked = !!store.get('gamesList'); $('gamesListToggle').onchange = e => { store.set('gamesList', e.target.checked); renderGames(); e.target.blur(); };
   $('mmIn').onclick = () => minimap.setZoom(minimap.zoom * 2); $('mmOut').onclick = () => minimap.setZoom(minimap.zoom / 2);
-  $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.value; if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.target.blur(); e.preventDefault(); } if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });
+  $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.value; if (t.trim() === '/update') forceUpdate(); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.target.blur(); e.preventDefault(); } if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });
   $('btnOutfit').onclick = () => openOutfitWindow(o => client.send({ r: 'outfit', outfit: o }));
   $('gwClose').onclick = () => { $('gameWin').classList.add('hidden'); mapWin = null; if (window._gwGame && !window._gwSeated) client.send({ r: 'game', g: window._gwGame, a: 'leave' }); window._gwGame = null; };
   setupCreative();
@@ -451,10 +452,25 @@ async function startHost() {
 // ---- live update: check GitHub while playing, restart into the new version and come back to the same room ----
 const VERSION_URL = 'https://raw.githubusercontent.com/AlexFrr/tibiahalle/main/game/version.json';
 let updateTarget = null, updateAvail = 0;
+// newest commit straight from GitHub (the raw CDN caches version.json for ~5 min, a commit-specific URL is always fresh)
+const REPO = 'AlexFrr/tibiahalle';
+async function latestRelease() {
+  let sha = null;
+  try { const r = await fetch('https://api.github.com/repos/' + REPO + '/commits/main?t=' + Date.now(), { cache: 'no-store', headers: { Accept: 'application/vnd.github.sha' } }); if (r.ok) { const t = (await r.text()).trim(); if (/^[0-9a-f]{40}$/.test(t)) sha = t; } } catch (e) { }
+  try { const base = sha ? 'https://raw.githubusercontent.com/' + REPO + '/' + sha : 'https://raw.githubusercontent.com/' + REPO + '/main';
+    const r = await fetch(base + '/game/version.json?t=' + Date.now(), { cache: 'no-store' }); const v = (await r.json()).version; return { v, sha }; } catch (e) { return null; }
+}
+async function forceUpdate() {
+  ui.chat('Checking for updates…', '#e8c86a'); const L = await latestRelease();
+  if (!L) { ui.chat('Could not reach the update server.', '#ff4040'); return; }
+  if (L.v <= window.GAME_VERSION) { ui.chat('You already have the newest version (v' + window.GAME_VERSION + ').', '#e8c86a'); return; }
+  updateAvail = L.v; ui.chat('Installing v' + L.v + ' – restarting…', '#e8c86a'); if (!updateTarget) updateTarget = {}; restartForUpdate(L.sha);
+}
+window._forceUpdate = forceUpdate;
 function liveUpdate(auto) {
   updateTarget = auto;
-  const check = async () => { try { const r = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' }); const v = (await r.json()).version; if (v > window.GAME_VERSION && v !== updateAvail) { updateAvail = v; showUpdateBanner(v); } } catch (e) { } };
-  setTimeout(check, 15000); setInterval(check, 120000);
+  const check = async () => { const L = await latestRelease(); if (L && L.v > window.GAME_VERSION && L.v !== updateAvail) { updateAvail = L.v; showUpdateBanner(L.v); } };
+  setTimeout(check, 15000); setInterval(check, 90000);
 }
 function showUpdateBanner(v) {
   let b = $('updBanner'); if (!b) { b = document.createElement('div'); b.id = 'updBanner'; document.body.appendChild(b); }
@@ -462,12 +478,13 @@ function showUpdateBanner(v) {
   $('updNow').onclick = () => restartForUpdate(); $('updLater').onclick = () => b.remove();
 }
 window._restartForUpdate = () => restartForUpdate();
-function restartForUpdate() {
+async function restartForUpdate(sha) {
   if (!updateTarget) return;
+  if (sha === undefined) { const L = await latestRelease(); sha = L && L.sha; }
   if (host) { try { window._saveRoom(); } catch (e) { } host.emit({ t: 'hostupdate', v: updateAvail }); }
   if (typeof require !== 'function') { setTimeout(() => location.reload(), 300); return; }
   try {
-    const cp = require('child_process'); const env = { ...process.env, TH_AUTO: JSON.stringify(updateTarget) }; delete env.TH_SHOT;
+    const cp = require('child_process'); const env = { ...process.env, TH_AUTO: JSON.stringify(updateTarget) }; delete env.TH_SHOT; if (sha) { env.TH_RAW = 'https://raw.githubusercontent.com/' + REPO + '/' + sha; env.TH_ZIP = 'https://codeload.github.com/' + REPO + '/zip/' + sha; } else { delete env.TH_RAW; delete env.TH_ZIP; }
     cp.spawn(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, window._relaunchArgs || [], { detached: true, stdio: 'ignore', env }).unref();
   } catch (e) { ui.alert('Automatic restart failed – please close and start the game again. (' + e.message + ')'); return; }
   setTimeout(() => window.close(), 400);
