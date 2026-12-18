@@ -7,7 +7,7 @@ export const RULES = {
 • A 6 lets you roll again.
 • Landing on an opponent kicks him back into his house. You cannot land on your own piece.
 • In the goal you must hit the field exactly and cannot jump over pieces.
-• Seats: in the Games panel choose Me / Bot / free for each colour. With 2+ players or a bot you play in turns – the banner shows whose turn it is.`,
+• Seats: in the Games panel choose Me / Bot / free for each colour. As soon as somebody sits you play in turns – the banner at the top shows whose turn it is. After 60 seconds without playing, the next one goes.`,
   schach: `Normal chess rules, white starts. It is a real board: you drag the pieces yourself and the game does not check the moves – play fair.
 • Pawns that reach the last row become a queen: take one from the side.
 • Check, checkmate, castling and en passant work like in real chess – you do them by hand.
@@ -19,7 +19,7 @@ export const RULES = {
 • Whoever has only 2 stones left or cannot move loses.`,
   reversi: `Reversi / Othello. Drag a stone from your pile onto the board.
 • You may only place where you enclose at least one line of the other colour (horizontal, vertical or diagonal) – everything enclosed flips to your colour automatically.
-• Turns alternate automatically. If you cannot move, the other colour plays again.
+• Turns alternate automatically (banner at the top). If you cannot move, the other colour plays again. After 60 seconds the other colour may move.
 • When nobody can move anymore, the colour with more stones wins.`,
   ttt: `Tic-Tac-Toe: X and O take turns placing on the 3×3 field. Three in a row (row, column or diagonal) wins. Full board without a row = draw.`,
   '4gewinnt': `Connect Four: drop red and yellow discs in turns. The first one with 4 in a row (horizontal, vertical or diagonal) wins.`,

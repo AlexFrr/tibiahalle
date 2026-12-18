@@ -284,13 +284,20 @@ function setupBigMap() {
 }
 function setupTurnBanner() {
   const b = document.createElement('div'); b.id = 'turnBanner'; b.className = 'hidden'; $('left').appendChild(b);
-  setInterval(() => { const L = client.world.settings.ludoSeats; const me = client.my; const R = layout.ludo && layout.ludo.room;
-    const near = me && R && me.x >= R[0] - 2 && me.x <= R[2] + 2 && me.y >= R[1] - 2 && me.y <= R[3] + 2;
-    const seated = L && me && Object.values(L.seats || {}).includes(me.name);
-    if (!L || !L.turn || !(near || seated)) { b.classList.add('hidden'); return; }
-    const name = { r: 'Red', b: 'Blue', g: 'Green', y: 'Yellow' }[L.turn], col = { r: '#e02424', b: '#1f6fe0', g: '#1fae3a', y: '#d8b01a' }[L.turn]; const who = L.seats[L.turn];
-    const mine = me && who === me.name; b.textContent = 'Ludo: ' + (mine ? 'YOUR TURN – ' + name + ' (right-click the die)' : name + "'s turn – " + (who || '?'));
-    b.style.setProperty('--c', col); b.classList.toggle('mine', mine); b.classList.remove('hidden'); }, 300);
+  const secs = until => until ? ' · ' + Math.max(0, Math.ceil((until - Date.now()) / 1000)) + 's' : '';
+  setInterval(() => { const st = client.world.settings; const me = client.my; if (!me) { b.classList.add('hidden'); return; }
+    const inR = (R, m) => R && me.x >= R[0] - m && me.x <= R[2] + m && me.y >= R[1] - m && me.y <= R[3] + m;
+    // Ludo
+    const L = st.ludoSeats; const R = layout.ludo && layout.ludo.room;
+    const seated = L && Object.values(L.seats || {}).includes(me.name);
+    if (L && L.turn && (inR(R, 2) || seated)) {
+      const name = { r: 'Red', b: 'Blue', g: 'Green', y: 'Yellow' }[L.turn], col = { r: '#e02424', b: '#1f6fe0', g: '#1fae3a', y: '#d8b01a' }[L.turn]; const who = L.seats[L.turn];
+      const mine = who === me.name; b.textContent = 'Ludo: ' + (mine ? 'YOUR TURN – ' + name + ' (right-click the die)' : name + "'s turn – " + (who || '?')) + secs(L.until);
+      b.style.setProperty('--c', col); b.classList.toggle('mine', mine); b.classList.remove('hidden'); return; }
+    // Reversi
+    const V = st.reversiTurn;
+    if (V && V.turn && inR(V.area, 4)) { b.textContent = 'Reversi: ' + V.turn + "'s turn" + secs(V.until); b.style.setProperty('--c', V.turn === 'White' ? '#9a9a9a' : '#202020'); b.classList.remove('mine'); b.classList.remove('hidden'); return; }
+    b.classList.add('hidden'); }, 300);
 }
 function ludoSeatsBox() {
   const st = client.world.settings; const L = st.ludoSeats || { seats: {}, turn: null }; const me = client.my; const myName = me ? me.name : '';

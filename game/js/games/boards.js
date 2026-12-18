@@ -74,14 +74,22 @@ reversi.afterMove = function (host, c, it, m) {
   p.f.forEach((u, i) => host.later(80 * i, () => { if (host.world.findItem(u)) { const f = host.world.findItem(u); host.transform(u, id); host.effect(f.x, f.y, 13); } }));
   const o = p.k === 'a' ? 'b' : 'a';
   host.later(80 * p.f.length + 100, () => {
-    if (this.hasMove(host, o)) { this.next = o; return; }
-    if (this.hasMove(host, p.k)) { this.next = p.k; host.sayAt(m.x, m.y, this.colName(host, o) + ' cannot move – ' + this.colName(host, p.k) + ' again!', 'orange'); return; }
+    if (this.hasMove(host, o)) { this.next = o; this.syncTurn(host); return; }
+    if (this.hasMove(host, p.k)) { this.next = p.k; this.syncTurn(host); host.sayAt(m.x, m.y, this.colName(host, o) + ' cannot move – ' + this.colName(host, p.k) + ' again!', 'orange'); return; }
     let na = 0, nb = 0; const [x0, y0, x1, y1] = this.area; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const s = this.stoneAt(host, x, y); if (s) s.k === 'a' ? na++ : nb++; }
     const txt = na === nb ? 'Draw ' + na + ':' + nb + '!' : (na > nb ? this.colName(host, 'a') : this.colName(host, 'b')) + ' wins ' + Math.max(na, nb) + ':' + Math.min(na, nb) + '!';
-    host.sayAt(m.x, m.y, 'Game over – ' + txt, 'green'); host.effect(m.x, m.y, 30); this.next = null;
+    host.sayAt(m.x, m.y, 'Game over – ' + txt, 'green'); host.effect(m.x, m.y, 30); this.next = null; this.syncTurn(host);
   });
 };
-reversi.onReset = function () { this.next = null; this._pend = null; };
+reversi.onReset = function (host) { this.next = null; this._pend = null; if (host) this.syncTurn(host); };
+// whose turn + 60 s limit (then the other colour may move)
+reversi.syncTurn = function (host) {
+  clearTimeout(this._tt); const tid = this._tid = (this._tid || 0) + 1;
+  host.emit({ t: 'setting', k: 'reversiTurn', v: this.next ? { turn: this.colName(host, this.next), area: this.area, until: Date.now() + 60000 } : null });
+  if (!this.next) return;
+  this._tt = host.later(60000, () => { if (this._tid !== tid || !this.next) return; const o = this.next === 'a' ? 'b' : 'a';
+    if (!this.hasMove(host, o)) return; host.sayAt(this.spawn[0], this.spawn[1], this.colName(host, this.next) + ' took too long – ' + this.colName(host, o) + "'s turn.", 'orange'); this.next = o; this.syncTurn(host); });
+};
 reversi.onUse = function (host, c, it, x, y) {
   const k = this.kindOf && this.kindOf(it.id); if (!k || !it.tag || it.tag.zone !== 'reversi') return false;
   if (!inRect(this.area, x, y)) return false;

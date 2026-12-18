@@ -58,7 +58,7 @@ const game = {
   active() { return COL.filter(c => this.owners[c]); },
   turnMode() { return this.active().length > 0; }, // as soon as somebody sits, it is always clear whose turn it is
   // seats + turn for the side panel / games window
-  sync(host) { const seats = {}; for (const c of COL) { const o = this.owners[c]; seats[c] = !o ? null : this.isBot(c) ? 'Bot' : ((host.world.creatures.get(o) || {}).name || '?'); } host.emit({ t: 'setting', k: 'ludoSeats', v: { seats, turn: this.turn || null } }); },
+  sync(host) { const seats = {}; for (const c of COL) { const o = this.owners[c]; seats[c] = !o ? null : this.isBot(c) ? 'Bot' : ((host.world.creatures.get(o) || {}).name || '?'); } host.emit({ t: 'setting', k: 'ludoSeats', v: { seats, turn: this.turn || null, until: this.turn && !this.isBot(this.turn) ? this._until || 0 : 0 } }); },
   // pulsing sparkles on the house of whoever's turn it is (while a person has to act)
   highlight(host) {
     clearTimeout(this._hl); const col = this.turn; if (!col) return;
@@ -93,9 +93,12 @@ const game = {
     const who = this.isBot(this.turn) ? this.botC(this.turn).name : ((host.world.creatures.get(this.owners[this.turn]) || {}).name || '?');
     host.sayAt(CENTER[0], CENTER[1] - 1, COLNAME[this.turn] + "'s turn (" + who + ')', 'orange');
     this.pity(host, this.turn);
-    this.sync(host); this.highlight(host);
+    this._until = Date.now() + 60000; this.sync(host); this.highlight(host);
     if (this.isBot(this.turn)) host.later(1100, () => this.botPlay(host, this.turn));
-    else { const pid = this.owners[this.turn]; host.msg(pid, 'Ludo: your turn (' + COLNAME[this.turn] + ') – right-click the die!', 'green'); }
+    else { const pid = this.owners[this.turn]; host.msg(pid, 'Ludo: your turn (' + COLNAME[this.turn] + ') – right-click the die!', 'green');
+      // 60 s limit for people: then the next one may play
+      const col = this.turn, tid = this._tid = (this._tid || 0) + 1; clearTimeout(this._tt);
+      this._tt = host.later(60000, () => { if (this._tid !== tid || this.turn !== col || this.busy) return; host.msgAll('Ludo: ' + COLNAME[col] + ' took longer than 60 s – next player.', 'orange'); this.rolls.delete(this.owners[col]); this.nextTurn(host); }); }
   },
   turnDone(host, col, six) { if (!this.turn) return; if (!six) { this.dry = this.dry || {}; this.dry[col] = this.noneOut(host, col) ? (this.dry[col] || 0) + 1 : 0; } if (six) { if (this.isBot(col)) host.later(900, () => this.botPlay(host, col)); return; } host.later(500, () => this.nextTurn(host)); },
   botPlay(host, col) {
@@ -149,7 +152,7 @@ const game = {
     if (dieItem) host.transform(dieItem.u, ids.die1 + v - 1);
     host.effect(...CENTER, 27);
     host.later(300, () => host.sayAt(c.x, c.y, c.name + ' rolled a ' + v + '.'));
-    this.rolls.set(c.id, { v, t: Date.now() });
+    this.rolls.set(c.id, { v, t: Date.now() }); if (!bot && this.turn) { this._until = Date.now() + 60000; this.sync(host); const col = this.turn, tid = this._tid = (this._tid || 0) + 1; clearTimeout(this._tt); this._tt = host.later(60000, () => { if (this._tid !== tid || this.turn !== col || this.busy) return; host.msgAll('Ludo: ' + COLNAME[col] + ' took longer than 60 s – next player.', 'orange'); this.rolls.delete(this.owners[col]); this.nextTurn(host); }); }
     if (bot) return v;
     if (!host.world.settings.ludoAuto) return;
     const col = this.myColor(c.id);
