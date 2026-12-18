@@ -61,11 +61,11 @@ export function hostBC(room, onConn) {
 }
 
 // ---------- Client-Seite ----------
-export function joinPeer(code) {
+export function joinPeer(code, timeoutMs = 20000) {
   return new Promise((resolve, reject) => {
     if (!window.Peer) { reject(new Error('PeerJS not loaded')); return; }
     const peer = new window.Peer({ config: ICE, debug: 0 });
-    const timer = setTimeout(() => { reject(new Error('Room found, but no direct connection possible (strict router/NAT). Workaround: host ticks "Also reachable via IP", both use e.g. Radmin VPN, then enter the host IP here.')); try { peer.destroy(); } catch (e) { } }, 20000);
+    const timer = setTimeout(() => { reject(new Error('Room found, but no direct connection possible (strict router/NAT). Workaround: host ticks "Also reachable via IP", both use e.g. Radmin VPN, then enter the host IP here.')); try { peer.destroy(); } catch (e) { } }, timeoutMs);
     peer.on('error', e => { clearTimeout(timer); reject(new Error(e.type === 'peer-unavailable' ? 'Room ' + code + ' not found (is the host online?)' : 'Connection error: ' + e.type)); });
     peer.on('open', () => {
       const dc = peer.connect(PREFIX + code.toUpperCase().trim(), { reliable: true });
@@ -104,4 +104,91 @@ export function localIPs() {
   const os = window.require('os'); const out = [];
   for (const [name, list] of Object.entries(os.networkInterfaces())) for (const i of list) if (i.family === 'IPv4' && !i.internal) out.push(i.address + ' (' + name + ')');
   return out;
+}
+
+// ---------- Relay fallback (no extra tools): encrypted messages via public MQTT brokers ----------
+// Used automatically when the direct WebRTC connection cannot be established (strict router/NAT).
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const brokers = () => window.TH_BROKERS || BROKERS;
+const te = new TextEncoder(), td = new TextDecoder();
+async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(s))); }
+const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+async function roomCrypto(code) {
+  code = code.toUpperCase().trim();
+  const topic = 'thalle1/' + hex(await sha('topic|' + code)).slice(0, 32);
+  const key = await crypto.subtle.importKey('raw', await sha('key|tibiahalle|' + code), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const enc = async obj => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(obj)))); const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out; };
+  const dec = async b => { const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)); return JSON.parse(td.decode(pt)); };
+  return { topic, enc, dec };
+}
+const CHUNK = 48000;
+// framing: [0] + data  |  [1] + id(4) + idx(2) + total(2) + data
+function frames(bytes) {
+  if (bytes.length <= CHUNK) { const f = new Uint8Array(bytes.length + 1); f[0] = 0; f.set(bytes, 1); return [f]; }
+  const id = (Math.random() * 0xffffffff) >>> 0, total = Math.ceil(bytes.length / CHUNK), out = [];
+  for (let i = 0; i < total; i++) { const part = bytes.subarray(i * CHUNK, (i + 1) * CHUNK); const f = new Uint8Array(9 + part.length); const v = new DataView(f.buffer); f[0] = 1; v.setUint32(1, id); v.setUint16(5, i); v.setUint16(7, total); f.set(part, 9); out.push(f); }
+  return out;
+}
+function reassembler() {
+  const parts = new Map();
+  return buf => { const b = new Uint8Array(buf); if (b[0] === 0) return b.subarray(1);
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength); const id = v.getUint32(1), i = v.getUint16(5), n = v.getUint16(7);
+    let e = parts.get(id); if (!e) { e = { got: 0, arr: new Array(n), t: Date.now() }; parts.set(id, e); } if (!e.arr[i]) { e.arr[i] = b.slice(9); e.got++; }
+    if (e.got < n) { if (parts.size > 50) for (const [k, x] of parts) if (Date.now() - x.t > 60000) parts.delete(k); return null; }
+    parts.delete(id); const len = e.arr.reduce((s, a) => s + a.length, 0); const out = new Uint8Array(len); let o = 0; for (const a of e.arr) { out.set(a, o); o += a.length; } return out; };
+}
+// an ordered async sender per peer (encryption is async, order must be kept)
+function sender(client, topic, cr) { let q = Promise.resolve(); return obj => { q = q.then(async () => { const b = await cr.enc(obj); for (const f of frames(b)) client.publish(topic, f, { qos: 1 }); }).catch(e => console.error(e)); }; }
+function mqttConnect(url, timeout = 7000) {
+  return new Promise((resolve, reject) => {
+    if (!window.mqtt) { reject(new Error('relay library missing')); return; }
+    const cl = window.mqtt.connect(url, { clientId: 'th' + Math.random().toString(36).slice(2, 12), clean: true, connectTimeout: timeout, reconnectPeriod: 3000, keepalive: 30 });
+    const t = setTimeout(() => { try { cl.end(true); } catch (e) { } reject(new Error('timeout')); }, timeout);
+    cl.once('connect', () => { clearTimeout(t); resolve(cl); });
+  });
+}
+export async function hostRelay(code, onConn, onStatus) {
+  const cr = await roomCrypto(code); const clients = []; let n = 0;
+  await Promise.all(brokers().map(async url => {
+    let cl; try { cl = await mqttConnect(url); } catch (e) { return; } clients.push(cl); n++;
+    const peers = new Map(); // cid -> {c, re}
+    cl.subscribe(cr.topic + '/h/+', { qos: 1 });
+    cl.on('message', async (topic, buf) => {
+      const cid = topic.split('/').pop(); let p = peers.get(cid); if (!p) { p = { re: reassembler(), c: null }; peers.set(cid, p); }
+      const bytes = p.re(buf); if (!bytes) return; let m; try { m = await cr.dec(bytes); } catch (e) { return; }
+      if (m.__hello) { if (p.c && !p.c._closed) { p.c._closed = true; p.c.onclose(); } const send = sender(cl, cr.topic + '/c/' + cid, cr);
+        const c = wrapConn(o => send({ d: o }), () => { send({ __bye: 1 }); }); p.c = c; send({ __ack: 1 }); onConn(c); return; }
+      if (!p.c || p.c._closed) return;
+      if (m.__bye) { p.c._closed = true; p.c.onclose(); peers.delete(cid); return; }
+      if ('d' in m) try { p.c.onmessage(m.d); } catch (e) { console.error(e); }
+    });
+  }));
+  if (!n) { onStatus && onStatus('Relay fallback not available (only direct connections possible).'); return { stop() { } }; }
+  return { stop() { for (const c of clients) try { c.end(true); } catch (e) { } } };
+}
+export async function joinRelay(code) {
+  const cr = await roomCrypto(code); const cid = Math.random().toString(36).slice(2, 12);
+  for (const url of brokers()) {
+    let cl; try { cl = await mqttConnect(url); } catch (e) { continue; }
+    const ok = await new Promise(resolve => {
+      const re = reassembler(); const send = sender(cl, cr.topic + '/h/' + cid, cr); let c = null;
+      const t = setTimeout(() => resolve(null), 9000);
+      cl.subscribe(cr.topic + '/c/' + cid, { qos: 1 }, () => send({ __hello: 1 }));
+      cl.on('message', async (topic, buf) => {
+        const bytes = re(buf); if (!bytes) return; let m; try { m = await cr.dec(bytes); } catch (e) { return; }
+        if (m.__ack && !c) { clearTimeout(t); c = wrapConn(o => send({ d: o }), () => { send({ __bye: 1 }); setTimeout(() => { try { cl.end(true); } catch (e) { } }, 300); }); c.relay = true; resolve(c); return; }
+        if (!c) return;
+        if (m.__bye) { if (!c._closed) { c._closed = true; c.onclose(); } return; }
+        if ('d' in m) try { c.onmessage(m.d); } catch (e) { console.error(e); }
+      });
+    });
+    if (ok) { window.addEventListener('beforeunload', () => ok.close()); return ok; }
+    try { cl.end(true); } catch (e) { }
+  }
+  throw new Error('Room not reachable (neither direct nor via relay). Is the host online with this code?');
+}
+// direct first, relay as automatic fallback
+export async function joinRoom(code, onStatus) {
+  try { return await joinPeer(code, 9000); }
+  catch (e) { onStatus && onStatus('Direct connection failed (' + e.message.split('(')[0].trim() + ') – trying the relay…'); return await joinRelay(code); }
 }

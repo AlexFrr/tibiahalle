@@ -7,7 +7,7 @@ import { Panels } from './panels.js';
 import { BitmapFont, loadImage } from './font.js';
 import { Minimap } from './minimap.js';
 import { Modern } from './modern/assets.js';
-import { hostPeer, hostWS, hostBC, joinPeer, joinWS, joinBC, makeRoomCode, localIPs } from './net.js';
+import { hostPeer, hostWS, hostBC, joinPeer, joinWS, joinBC, joinRoom, joinRelay, hostRelay, makeRoomCode, localIPs } from './net.js';
 import allGames from './games/index.js';
 
 const $ = id => document.getElementById(id);
@@ -412,6 +412,7 @@ function enterGame(sendFn) {
 async function startHost() {
   $('btnHost').disabled = $('btnJoin').disabled = true; $('startErr').textContent = 'Starting room…';
   const code = ($('hostCode').value || makeRoomCode()).toUpperCase().trim().replace(/[^A-Z0-9]/g, '') || makeRoomCode(); store.set('roomCode', code); store.set('lastSession', { role: 'host', code });
+  if (params.get('brokers')) window.TH_BROKERS = params.get('brokers').split(',');
   const hw = new World(things); hw.loadMap(map);
   const games = allGames(); games._ids = ids;
   host = new Host(hw, games, layout.spawn, layout, extra); window._host = host; host.modern = modern.hasAny() ? modern : null;
@@ -419,7 +420,8 @@ async function startHost() {
   const info = [];
   if (params.get('net') === 'bc') { await hostBC(code, c => host.attach(c)); info.push('Test mode (BC): ' + code); }
   else {
-    try { await hostPeer(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')); info.push('<div>Room code:</div><div class="code">' + code + '</div><div class="hint">Your friends enter this code under "Join".</div>'); }
+    hostRelay(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')).then(r => { window._relay = r; }).catch(e => console.warn('relay', e));
+    if (params.get('net') !== 'relay') try { await hostPeer(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')); info.push('<div>Room code:</div><div class="code">' + code + '</div><div class="hint">Your friends enter this code under "Join".</div>'); }
     catch (e) { info.push('<div class="err">Room code not available (' + (e.type || e.message) + '). Check internet/firewall' + (e.type === 'unavailable-id' ? ' – this code is already in use, choose another one' : '') + '.</div>'); }
     if ($('optWS').checked) {
       const port = parseInt($('optPort').value) || 7272;
@@ -463,10 +465,11 @@ function restartForUpdate() {
 
 async function startJoin() {
   const target = $('joinCode').value.trim(); if (!target) throw new Error('Please enter a room code or an IP.');
+  if (params.get('brokers')) window.TH_BROKERS = params.get('brokers').split(',');
   store.set('lastJoin', target); store.set('lastSession', { role: 'join', code: target });
   $('btnHost').disabled = $('btnJoin').disabled = true; $('startErr').textContent = 'Connecting…';
   const isIP = /^[\d.]+(:\d+)?$/.test(target) || target.includes('.') || target.includes(':') || target === 'localhost';
-  conn = params.get('net') === 'bc' ? await joinBC(target) : isIP ? await joinWS(target) : await joinPeer(target);
+  conn = params.get('net') === 'bc' ? await joinBC(target) : isIP ? await joinWS(target) : params.get('net') === 'relay' ? await joinRelay(target) : await joinRoom(target, s => { $('startErr').textContent = s; });
   const cl = enterGame(m => conn.send(m));
   $('connInfo').innerHTML = 'Connected to ' + (isIP ? target : 'room <b>' + target.toUpperCase() + '</b>');
   conn.onmessage = msg => { if (msg.op) cl.onOp(msg.op); if (msg.ops) for (const op of msg.ops) cl.onOp(op); };
