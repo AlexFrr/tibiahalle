@@ -4,7 +4,7 @@ import { DXY, lookDir, findPath } from './world.js';
 import { STEP_MS } from './host.js';
 
 export const VIEW_W = 15, VIEW_H = 11;
-const KEYDIR = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, KeyW: 0, KeyD: 1, KeyS: 2, KeyA: 3, KeyE: 4, KeyC: 5, KeyZ: 6, KeyY: 6, KeyQ: 7,
+const KEYDIR = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, // like Tibia: letters always go to the chat
   Numpad8: 0, Numpad6: 1, Numpad2: 2, Numpad4: 3, Numpad9: 4, Numpad3: 5, Numpad1: 6, Numpad7: 7 };
 const TEXT_LIFE = 3000;
 
@@ -185,8 +185,8 @@ export class Client {
     this.texts = this.texts.filter(t => now - t.start < t.dur);
     const stack = new Map();
     for (let i = this.texts.length - 1; i >= 0; i--) {
-      const t = this.texts[i]; const key = t.x + ',' + t.y; const off = stack.get(key) || 0;
-      const [sx, sy] = toScr(t.x * TILE - camx + TILE + TILE / 2 - 8, t.y * TILE - camy + TILE - 30);
+      const t = this.texts[i]; const key = t.x + ',' + t.y; const off = stack.get(key) || 0; const cnt = (stack.get(key + 'n') || 0) + 1; stack.set(key + 'n', cnt); if (cnt > 3) continue;
+      const [sx, sy0] = toScr(t.x * TILE - camx + TILE + TILE / 2 - 8, t.y * TILE - camy + TILE - 8); const sy = sy0 - 22 * fsc; // right above the name, independent of zoom
       let y = sy - off - t.lines.length * lh;
       for (const l of t.lines) { F.draw(ctx, l, sx, y, t.color, 'center', fsc); y += lh; }
       stack.set(key, off + t.lines.length * lh + 2 * fsc);
@@ -222,8 +222,10 @@ export class Client {
     window.addEventListener('keydown', e => {
       if (this.ui.isTyping()) return;
       if (e.code === 'Enter') { this.ui.focusChat(); e.preventDefault(); return; }
+      // any normal key = typing into the chat (no need to click it)
+      if (e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && !/^Numpad/.test(e.code) && !(e.code === 'Space' && !this.ui.chatText())) { this.ui.focusChat(); return; }
       if (e.code === 'Escape') { this.path = []; this.drag = null; this.setCursor(''); return; }
-      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.send({ r: 'act' }); return; }
+      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.send({ r: 'act' }); this.ui.focusChat(); return; }
       if (KEYDIR[e.code] !== undefined || e.code.startsWith('Control')) { this.keys.add(e.code); this.keyOrder = this.keyOrder.filter(k => k !== e.code); this.keyOrder.push(e.code); if (this.keyOrder.length > 20) this.keyOrder.shift(); e.preventDefault(); }
     });
     window.addEventListener('keyup', e => { this.keys.delete(e.code); });

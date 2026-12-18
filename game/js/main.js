@@ -128,7 +128,7 @@ function modal(text, extraHtml, onOpen, okOnly) {
   });
 }
 function setupModals() {
-  $('btnSettings').onclick = openSettings; $('setClose').onclick = () => $('settingsWin').classList.add('hidden');
+  $('btnSettings').onclick = openSettings; $('btnName').onclick = () => { openSettings(); setTimeout(() => { $('setName').focus(); $('setName').select(); }, 50); }; $('setClose').onclick = () => $('settingsWin').classList.add('hidden');
   document.querySelectorAll('[data-set]').forEach(cb => { cb.checked = !!settings[cb.dataset.set]; cb.onchange = () => { settings[cb.dataset.set] = cb.checked; store.set('settings', settings); }; });
   $('setSpeed').oninput = () => { $('setSpeedV').textContent = $('setSpeed').value; };
   $('setSpeed').onchange = () => client && client.send({ r: 'say', text: '/speed ' + $('setSpeed').value });
@@ -167,8 +167,9 @@ const ui = {
     });
   },
   modalOpen() { return modalOpenFlag; },
-  isTyping() { const a = document.activeElement; return modalOpenFlag || !$('outfitWin').classList.contains('hidden') || (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName) && a.type !== 'checkbox' && a.type !== 'range'); },
+  isTyping() { const a = document.activeElement; return modalOpenFlag || !$('outfitWin').classList.contains('hidden') || (a && a.id !== 'chatin' && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName) && a.type !== 'checkbox' && a.type !== 'range'); },
   focusChat() { $('chatin').focus(); },
+  chatText() { return $('chatin').value; },
   blurChat() { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); },
   setting(k, d) { return settings[k] === undefined ? d : settings[k]; },
   isAdmin() { return amAdmin(); },
@@ -410,7 +411,16 @@ function enterGame(sendFn) {
   $('gamesMenu').addEventListener('mousedown', e => { if (e.target.id === 'gamesMenu') $('gamesMenu').classList.add('hidden'); });
   $('gamesListToggle').checked = !!store.get('gamesList'); $('gamesListToggle').onchange = e => { store.set('gamesList', e.target.checked); renderGames(); e.target.blur(); };
   $('mmIn').onclick = () => minimap.setZoom(minimap.zoom * 2); $('mmOut').onclick = () => minimap.setZoom(minimap.zoom / 2);
-  $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.value; if (t.trim() === '/update') forceUpdate(); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.target.blur(); e.preventDefault(); } if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });
+  $('chatin').addEventListener('keydown', e => {
+    // arrows, numpad and Ctrl still walk/turn while the chat has the focus (like Tibia)
+    if (/^(Arrow|Numpad\d|Control)/.test(e.code)) { if (!/^Control/.test(e.code)) e.preventDefault(); return; }
+    if (e.code === 'Space' && !e.target.value) { e.preventDefault(); return; } // empty chat: space = action key
+    if (e.key === 'Enter') { const t = e.target.value; if (t.trim() === '/update') forceUpdate(); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.preventDefault(); }
+    if (e.key === 'Escape') { e.target.value = ''; }
+    e.stopPropagation(); });
+  // keep the chat line focused (clicking the map etc. must not steal it)
+  document.addEventListener('mouseup', () => setTimeout(() => { const a = document.activeElement; if (!client || $('game').classList.contains('hidden') || window.getSelection().toString()) return; if (!a || a === document.body || a.tagName === 'CANVAS' || a.tagName === 'BUTTON') $('chatin').focus(); }, 0));
+  setTimeout(() => $('chatin').focus(), 300);
   $('btnOutfit').onclick = () => openOutfitWindow(o => client.send({ r: 'outfit', outfit: o }));
   $('gwClose').onclick = () => { $('gameWin').classList.add('hidden'); mapWin = null; if (window._gwGame && !window._gwSeated) client.send({ r: 'game', g: window._gwGame, a: 'leave' }); window._gwGame = null; };
   setupCreative();
