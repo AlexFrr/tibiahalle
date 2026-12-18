@@ -169,12 +169,14 @@ export async function hostRelay(code, onConn, onStatus) {
     };
   }));
   if (!n) { onStatus && onStatus('Relay fallback not available (only direct connections possible).'); return { stop() { } }; }
-  return { stop() { for (const c of clients) try { c.end(true); } catch (e) { } } };
+  return { n, stop() { for (const c of clients) try { c.end(true); } catch (e) { } } };
 }
-export async function joinRelay(code) {
+export async function joinRelay(code, onStatus) {
   const cr = await roomCrypto(code); const cid = Math.random().toString(36).slice(2, 12);
-  for (const url of brokers()) {
-    let cl; try { cl = await mqttConnect(url); } catch (e) { continue; }
+  const list = brokers(); let i = 0;
+  for (const url of list) {
+    i++; onStatus && onStatus('Trying relay server ' + i + ' of ' + list.length + '…');
+    let cl; try { cl = await mqttConnect(url); } catch (e) { onStatus && onStatus('Relay server ' + i + ' not reachable…'); continue; }
     const ok = await new Promise(resolve => {
       const re = reassembler(); const send = sender(cl, cr.topic + '/h/' + cid, cr); let c = null;
       const t = setTimeout(() => resolve(null), 9000);
@@ -197,5 +199,5 @@ export async function joinRelay(code) {
 // direct first, relay as automatic fallback
 export async function joinRoom(code, onStatus) {
   try { return await joinPeer(code, 9000); }
-  catch (e) { onStatus && onStatus('Direct connection failed (' + e.message.split('(')[0].trim() + ') – trying the relay…'); return await joinRelay(code); }
+  catch (e) { onStatus && onStatus('Direct connection failed (' + e.message.split('(')[0].trim() + ') – trying the relay…'); return await joinRelay(code, onStatus); }
 }

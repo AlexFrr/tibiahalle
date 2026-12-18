@@ -1,6 +1,6 @@
 // Custom items that do not exist in Tibia (IDs from 100000). Drawn at 4x and scaled down (smooth, "HD" look).
 const PAL = { r: ['#ff8a8a', '#e02424', '#6e0808'], b: ['#8cc4ff', '#1f6fe0', '#0a2a66'], g: ['#9af59a', '#1fae3a', '#0a4f17'], y: ['#fff59a', '#f2c21a', '#7a5800'] };
-export const CUSTOM = { c4_red: 100021, c4_yellow: 100022, ttt_x: 100031, ttt_o: 100032, mill_white: 100041, mill_black: 100042,
+export const CUSTOM = { c4_red: 100021, c4_yellow: 100022, ttt_x: 100031, ttt_o: 100032, mill_white: 100041, mill_black: 100042, go_white: 100045, go_black: 100046,
   uno_r: 100100, uno_b: 100101, uno_g: 100102, uno_y: 100103, uno_w: 100104, uno_deck: 100105,
   mem_back: 100200, mine_cover: 100210, mine_n1: 100211, mine_bomb: 100219, mine_flag: 100220, mine_open: 100221,
   dame_w: 100230, dame_r: 100231, dame_wk: 100232, dame_rk: 100233, bomb: 100240, trail0: 100700, line0: 100800, circle0: 100840, goalN0: 100850, goalS0: 100853, spot: 100856 };
@@ -143,6 +143,9 @@ export function registerCustom(things) {
   add(CUSTOM.ttt_o, { stackable: true }, ctx => ring(ctx, '#5aa0ff', '#002060'), 'a circle');
   add(CUSTOM.mill_white, { stackable: true }, ctx => disc(ctx, '#ffffff', '#e4e0d8', '#8c877c', 9.5), 'a white stone');
   add(CUSTOM.mill_black, { stackable: true }, ctx => disc(ctx, '#7a7a7a', '#2a2a2a', '#000000', 9.5), 'a black stone');
+  // Reversi: bigger stones, centred between the metal bars of the board floor (the bars sit ~4px up/left of the tile)
+  add(CUSTOM.go_white, { stackable: true }, ctx => { ctx.translate(-4, -4); disc(ctx, '#ffffff', '#e4e0d8', '#8c877c', 12); }, 'a white stone');
+  add(CUSTOM.go_black, { stackable: true }, ctx => { ctx.translate(-4, -4); disc(ctx, '#7a7a7a', '#2a2a2a', '#000000', 12); }, 'a black stone');
   add(CUSTOM.mem_back, {}, cardBack, 'a memory card');
   add(CUSTOM.mine_cover, {}, coverTile, 'a hidden field');
   for (let n = 1; n <= 8; n++) add(CUSTOM.mine_n1 + n - 1, {}, ctx => number(ctx, n), 'a field with the number ' + n);

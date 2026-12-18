@@ -374,6 +374,8 @@ export class Host {
     this.savedPos = s.pos || {};
     this.world.tiles = new Map(s.tiles); this.world.nextUid = Math.max(this.world.nextUid, s.nextUid || 0); Object.assign(this.world.settings, s.settings || {}); if (!this.world.settings.stepMsSet) this.world.settings.stepMs = STEP_MS; // old saves must not slow everybody down
     for (const g of this.games) if (g.loadState && s.games && s.games[g.id]) { try { g.loadState(this, s.games[g.id]); } catch (e) { console.error(e); } }
+    // old saves: reversi used the small mill stones -> bigger centred reversi stones
+    for (const t of this.world.tiles.values()) for (const i of t) if (i.tag && i.tag.zone === 'reversi') { if (i.id === 100041) i.id = 100045; else if (i.id === 100042) i.id = 100046; }
     return true;
   }
 }

@@ -38,7 +38,7 @@ export const muehle = board({
 
 export const reversi = board({
   id: 'reversi', name: 'Reversi', aliases: ['othello'], srcArea: [33116, 32842, 33123, 32849], srcSpawn: [33120, 32851], srcLever: [33124, 32850],
-  skins: (host, S) => [{ id: 'tibia', name: 'Tibia tokens', ids: { a: host.games._ids.reversi_a, b: host.games._ids.reversi_b } }, { id: 'stones', name: 'Stones', ids: { a: CUSTOM.mill_white, b: CUSTOM.mill_black } }],
+  skins: (host, S) => [{ id: 'tibia', name: 'Tibia tokens', ids: { a: host.games._ids.reversi_a, b: host.games._ids.reversi_b } }, { id: 'stones', name: 'Stones', ids: { a: CUSTOM.go_white, b: CUSTOM.go_black } }],
   setupExtra(host, S) {
     const ids = host.games._ids; const w = host.world;
     for (const [x, y, id] of [[33119, 32845, ids.reversi_b], [33120, 32845, ids.reversi_a], [33119, 32846, ids.reversi_a], [33120, 32846, ids.reversi_b]]) put(w, ...S([x, y]), id, { tag: { zone: 'reversi' } });

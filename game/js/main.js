@@ -452,9 +452,15 @@ async function startHost() {
   const info = [];
   if (params.get('net') === 'bc') { await hostBC(code, c => host.attach(c)); info.push('Test mode (BC): ' + code); }
   else {
-    hostRelay(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')).then(r => { window._relay = r; }).catch(e => console.warn('relay', e));
-    if (params.get('net') !== 'relay') try { await hostPeer(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')); info.push('<div>Room code:</div><div class="code">' + code + '</div><div class="hint">Your friends enter this code under "Join".</div>'); }
-    catch (e) { info.push('<div class="err">Room code not available (' + (e.type || e.message) + '). Check internet/firewall' + (e.type === 'unavailable-id' ? ' – this code is already in use, choose another one' : '') + '.</div>'); }
+    hostRelay(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')).then(r => { window._relay = r; if (r && r.n) ui.chat('Relay ready (' + r.n + ' of 3 servers) – friends behind strict routers can join too.', '#9f9dfd'); }).catch(e => console.warn('relay', e));
+    const roomInfo = '<div>Room code:</div><div class="code">' + code + '</div><div class="hint">Your friends enter this code under "Join".</div>';
+    if (params.get('net') !== 'relay') {
+      // direct connections (PeerJS). After a quick restart the code can still be "taken" by our old session for a while -> keep retrying
+      const tryPeer = async (first) => { try { await hostPeer(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')); if (!first) ui.chat('Direct connections for room ' + code + ' are working again.', '#9f9dfd'); return true; }
+        catch (e) { if (first) ui.chat('Direct connections not ready yet (' + (e.type || e.message) + ') – retrying in the background. Friends can still join via the relay.', '#e8c86a'); setTimeout(() => tryPeer(false), 10000); return false; } };
+      await tryPeer(true);
+    }
+    info.push(roomInfo);
     if ($('optWS').checked) {
       const port = parseInt($('optPort').value) || 7272;
       try { await hostWS(port, c => host.attach(c)); info.push('<details style="margin-top:6px"><summary class="hint">Show IP (only needed if the room code does not work)</summary><div>Via IP (port ' + port + '):</div>' + localIPs().map(i => '<div>' + i + '</div>').join('') + '<div class="hint">Over the internet only with port forwarding (TCP ' + port + ') or a VPN like Radmin VPN.</div></details>'); }
