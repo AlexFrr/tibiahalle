@@ -14,7 +14,7 @@ export class Client {
     this.me = null; this.seq = 0; this.pending = new Set(); this.keys = new Set(); this.path = []; this.effects = []; this.texts = []; this.status = null;
     this.drag = null; this.hover = null; this.mouse = null; this.chatFocus = false; this.lastStepReq = 0; this.dirty = true;
     this.bindInput();
-    const loop = () => { this.tick(); this.render(); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+    const loop = () => { requestAnimationFrame(loop); try { this.tick(); this.render(); } catch (e) { console.error(e); if (!this._errShown) { this._errShown = true; this.ui.chat('Render error: ' + e.message, '#ff4040'); } } }; requestAnimationFrame(loop);
   }
   get my() { return this.world.creatures.get(this.me); }
   // ---------- Nachrichten vom Host ----------
@@ -69,7 +69,7 @@ export class Client {
   creaturePos(c, now) {
     let x = c.x * TILE, y = c.y * TILE;
     if (c.walk) { const p = (now - c.walk.start) / c.walk.dur; if (p >= 1) c.walk = null; else { x = (c.walk.fx + (c.x - c.walk.fx) * p) * TILE; y = (c.walk.fy + (c.y - c.walk.fy) * p) * TILE; } }
-    return [x, y];
+    return [Math.round(x), Math.round(y)];
   }
   camera(now) { const c = this.my; if (!c) return [0, 0]; const [x, y] = this.creaturePos(c, now); return [x - Math.floor(VIEW_W / 2) * TILE, y - Math.floor(VIEW_H / 2) * TILE]; }
   layout() {
@@ -86,7 +86,7 @@ export class Client {
     if (!this.my) return this.present(now);
     const [camx, camy] = this.camera(now);
     // Offscreen hat 1 Feld Rand oben/links
-    const ox = -camx + TILE, oy = -camy + TILE;
+    const ox = Math.round(-camx) + TILE, oy = Math.round(-camy) + TILE;
     const tx0 = Math.floor(camx / TILE) - 1, ty0 = Math.floor(camy / TILE) - 1;
     // Kreaturen nach Zeichenfeld sortieren
     const byTile = new Map();
@@ -103,7 +103,7 @@ export class Client {
         const order = [[], [], [], []]; // ground/border, bottom, normal, top
         for (const it of t) { const a = th.attr(it.id); const k = a.ground || a.groundBorder ? 0 : a.onBottom ? 1 : a.onTop ? 3 : 2; order[k].push(it); }
         for (let k = 0; k < 3; k++) for (const it of order[k]) {
-          if (this.drag && this.drag.moved && this.drag.item.u === it.u) continue;
+          if (this.drag && this.drag.moved && this.drag.item && this.drag.item.u === it.u) continue;
           th.drawItem(ctx, it.id, sx - elev, sy - elev, x, y, it.n, now);
           if (it.n > 1 && (th.attr(it.id).stackable)) this.countLabels.push([sx - elev + 31, sy - elev + 31, it.n]);
           elev = Math.min(24, elev + (th.attr(it.id).elevation || 0));
@@ -162,7 +162,7 @@ export class Client {
     // Statusmeldung unten
     if (this.status && now < this.status.until) { const [cx] = toScr(TILE + VIEW_W * TILE / 2, 0); outline(this.status.text, cx, L.oy + VIEW_H * TILE * L.s - 14, this.status.color); }
     // gezogenes Item am Mauszeiger
-    if (this.drag && this.drag.moved && this.mouse) {
+    if (this.drag && this.drag.moved && this.drag.item && this.mouse) {
       ctx.globalAlpha = 0.85; ctx.imageSmoothingEnabled = false;
       const tmp = document.createElement('canvas'); tmp.width = tmp.height = 64; const tc = tmp.getContext('2d');
       this.things.drawItem(tc, this.drag.item.id, 32, 32, this.drag.x, this.drag.y, this.drag.item.n, now);
@@ -191,7 +191,9 @@ export class Client {
       const r = cv.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top; const [x, y] = this.screenToTile(mx, my);
       this.ui.blurChat();
       if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { // benutzen
-        const it = this.world.topUsable(x, y); if (it) this.send({ r: 'use', u: it.u, x, y }); return;
+        const it = this.world.topUsable(x, y); if (!it) return;
+        if (it.tag && it.tag.lever && it.tag.lever.action === 'reset') { this.ui.confirm((it.text || 'Reset this game') + '?').then(ok => { if (ok) this.send({ r: 'use', u: it.u, x, y }); }); return; }
+        this.send({ r: 'use', u: it.u, x, y }); return;
       }
       if (e.button !== 0) return;
       if (e.shiftKey) { // ansehen
@@ -206,7 +208,15 @@ export class Client {
     window.addEventListener('mouseup', e => {
       if (e.button !== 0 || !this.drag) return; const d = this.drag; this.drag = null;
       const r = cv.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top; const [x, y] = this.screenToTile(mx, my);
-      if (d.moved && d.item) { if (x !== d.x || y !== d.y) this.send({ r: 'mv', u: d.item.u, fx: d.x, fy: d.y, x, y, all: e.shiftKey }); return; }
+      if (d.moved && d.item) {
+        if (x === d.x && y === d.y) return;
+        const n = d.item.n || 1; const send = count => this.send({ r: 'mv', u: d.item.u, fx: d.x, fy: d.y, x, y, count });
+        if (n <= 1 || !this.things.attr(d.item.id).stackable || (d.item.tag && d.item.tag.zone === '4gewinnt')) send(1);
+        else if (e.ctrlKey) send(n);
+        else if (e.shiftKey) send(1);
+        else this.ui.askCount(n, this.itemName({ id: d.item.id })).then(c => { if (c) send(c); });
+        return;
+      }
       if (!d.moved) this.walkTo(d.x, d.y);
     });
   }

@@ -20,7 +20,6 @@ export const SKINS = [
   { id: 'hd', name: 'HD-Figuren', ids: () => ({ r: 100001, b: 100002, g: 100003, y: 100004 }) },
   { id: 'krone', name: 'Kronen', ids: () => ({ r: 100011, b: 100012, g: 100013, y: 100014 }) },
   { id: 'rucksack', name: 'Rucksäcke', ids: ids => ({ r: ids.bp_red, b: ids.bp_blue, g: ids.bp_green, y: ids.bp_yellow }) },
-  { id: 'edelstein', name: 'Edelsteine', ids: ids => ({ r: ids.ruby, b: ids.sapphire, g: ids.emerald, y: ids.topaz }) },
 ];
 
 const game = {
@@ -31,6 +30,8 @@ const game = {
     const w = host.world, ids = host.games._ids;
     w.settings.ludoAuto = true; w.settings.ludoSkin = 'ot';
     // Figuren & Würfel taggen
+    // Deko-Stapel (100er) unter den Figuren entfernen
+    for (const c of COL) for (const [x, y] of HOUSE[c]) { const t = w.tile(x, y); if (t) for (let i = t.length - 1; i >= 0; i--) if (w.attr(t[i].id).stackable) t.splice(i, 1); }
     for (const c of COL) for (const [x, y] of HOUSE[c]) { const t = w.tile(x, y); const p = t && t.find(i => i.id === ids['ludo_' + c]); if (p) p.tag = { zone: 'ludo', color: c }; }
     const t = w.tile(...CENTER); const die = t && t.find(i => i.id >= ids.die1 && i.id <= ids.die1 + 5); if (die) die.tag = { zone: 'ludo', dice: true };
     let n = 0; for (const { item } of w.itemsWhere(i => i.tag && i.tag.color)) item.tag.n = n++;

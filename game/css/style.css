@@ -46,3 +46,11 @@ button.big { display: block; width: 100%; padding: 9px; margin: 6px 0; font-weig
 .game-row button { padding: 1px 6px; font-size: 11px; }
 #outfitDlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
 #connInfo { font-size: 12px; line-height: 1.5; user-select: text; }
+
+#modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modalbox { min-width: 300px; max-width: 420px; }
+#modalText { margin-bottom: 10px; color: #eee; }
+.modalbtns { text-align: right; margin-top: 12px; }
+.modalbtns button { min-width: 70px; }
+#modalExtra input[type=range] { width: 100%; }
+#modalExtra .cnt { display: flex; gap: 8px; align-items: center; }

@@ -109,10 +109,11 @@ export class Host {
         const a = this.world.attr(it.id); const cnt = it.n || 1;
         const tgt = this.world.tile(m.x, m.y); const top = tgt && tgt[tgt.length - 1];
         const canMerge = a.stackable && top && top.id === it.id && (top.n || 1) < 100 && !(it.tag && it.tag.color) && !(top.tag && top.tag.color);
-        if (a.stackable && cnt > 1 && !m.all) { // einen Stein vom Stapel nehmen
-          this.emit({ t: 'cnt', x: m.fx, y: m.fy, u: it.u, n: cnt - 1 });
-          if (canMerge) this.emit({ t: 'cnt', x: m.x, y: m.y, u: top.u, n: (top.n || 1) + 1 });
-          else this.emit({ t: 'add', x: m.x, y: m.y, item: { u: this.newUid(), id: it.id, tag: it.tag ? { zone: it.tag.zone } : undefined } });
+        const k = Math.max(1, Math.min(cnt, parseInt(m.count) || (m.all ? cnt : 1)));
+        if (a.stackable && k < cnt) { // Teil vom Stapel nehmen
+          this.emit({ t: 'cnt', x: m.fx, y: m.fy, u: it.u, n: cnt - k });
+          if (canMerge) this.emit({ t: 'cnt', x: m.x, y: m.y, u: top.u, n: (top.n || 1) + k });
+          else { const ni = { u: this.newUid(), id: it.id }; if (k > 1) ni.n = k; if (it.tag) ni.tag = { zone: it.tag.zone }; this.emit({ t: 'add', x: m.x, y: m.y, item: ni }); }
         } else if (canMerge) {
           this.emit({ t: 'rm', x: m.fx, y: m.fy, u: it.u }); this.emit({ t: 'cnt', x: m.x, y: m.y, u: top.u, n: Math.min(100, (top.n || 1) + cnt) });
         } else this.emit({ t: 'mv', u: m.u, fx: m.fx, fy: m.fy, x: m.x, y: m.y });

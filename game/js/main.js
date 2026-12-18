@@ -59,9 +59,26 @@ function drawPreview(dir) {
 }
 
 // ---------------- Spiel ----------------
+function modal(text, extraHtml, onOpen) {
+  return new Promise(res => {
+    $('modalText').textContent = text; $('modalExtra').innerHTML = extraHtml || ''; $('modal').classList.remove('hidden');
+    const done = v => { $('modal').classList.add('hidden'); window.removeEventListener('keydown', key, true); res(v); };
+    const key = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(get()); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+    let get = () => true; if (onOpen) get = onOpen() || get;
+    $('modalOk').onclick = () => done(get()); $('modalCancel').onclick = () => done(null);
+    window.addEventListener('keydown', key, true); $('modalOk').focus();
+  });
+}
 const ui = {
+  confirm(text) { return modal(text).then(v => !!v); },
+  askCount(max, name) {
+    return modal('Move how many? (' + name + ')', `<div class="cnt"><input type="range" id="cntR" min="1" max="${max}" value="${max}"><input id="cntN" type="number" min="1" max="${max}" value="${max}" style="width:60px"></div>`, () => {
+      const r = $('cntR'), n = $('cntN'); r.oninput = () => n.value = r.value; n.oninput = () => r.value = n.value; setTimeout(() => n.select(), 0);
+      return () => Math.max(1, Math.min(max, parseInt(n.value) || 1));
+    });
+  },
   chat(text, color) { const d = document.createElement('div'); const t = new Date(); d.textContent = t.toTimeString().slice(0, 5) + ' ' + text; d.style.color = color || '#ddd'; const log = $('chatlog'); log.appendChild(d); while (log.children.length > 300) log.firstChild.remove(); log.scrollTop = log.scrollHeight; },
-  isTyping() { return document.activeElement === $('chatin') || document.activeElement.tagName === 'INPUT' && document.activeElement.id !== 'chatin' && !$('game').classList.contains('hidden') && false; },
+  isTyping() { const a = document.activeElement; return !$('modal').classList.contains('hidden') || (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)); },
   focusChat() { $('chatin').focus(); },
   blurChat() { $('chatin').blur(); },
   onSnapshot() { renderPlayers(); renderGames(); },
@@ -75,10 +92,10 @@ function renderGames() {
     const r = document.createElement('div'); r.className = 'game-row';
     const s = document.createElement('span'); s.textContent = g.name; r.appendChild(s);
     const b = document.createElement('button'); b.textContent = 'Hin'; b.onclick = () => client.send({ r: 'say', text: '/goto ' + g.id }); r.appendChild(b);
-    if (amAdmin() && g.reset) { const b2 = document.createElement('button'); b2.textContent = 'Reset'; b2.onclick = () => client.send({ r: 'say', text: '/reset ' + g.id }); r.appendChild(b2); }
+    if (amAdmin() && g.reset) { const b2 = document.createElement('button'); b2.textContent = 'Reset'; b2.onclick = () => ui.confirm('Reset ' + g.name + '?').then(ok => ok && client.send({ r: 'say', text: '/reset ' + g.id })); r.appendChild(b2); }
     el.appendChild(r);
   }
-  if (amAdmin()) { const b = document.createElement('button'); b.textContent = 'Alles zurücksetzen'; b.style.marginTop = '4px'; b.onclick = () => client.send({ r: 'say', text: '/reset alle' }); el.appendChild(b); }
+  if (amAdmin()) { const b = document.createElement('button'); b.textContent = 'Alles zurücksetzen'; b.style.marginTop = '4px'; b.onclick = () => ui.confirm('Reset ALL games?').then(ok => ok && client.send({ r: 'say', text: '/reset alle' })); el.appendChild(b); }
   const st = client.world.settings; $('ludoAuto').checked = !!st.ludoAuto; $('ludoSkin').value = st.ludoSkin || 'ot';
 }
 function enterGame(sendFn) {

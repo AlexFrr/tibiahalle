@@ -44,13 +44,14 @@ export const ttt = board({
 });
 
 export const c4 = board({
-  id: '4gewinnt', name: 'Vier gewinnt', aliases: ['vier', 'viergewinnt', 'c4'], area: [33105, 32857, 33111, 32862], spawn: [33108, 32864], lever: [33113, 32860],
+  id: '4gewinnt', name: 'Vier gewinnt', aliases: ['vier', 'viergewinnt', 'c4'], area: [33105, 32857, 33111, 32863], spawn: [33108, 32864], lever: [33113, 32860],
   setupExtra(host) { const ids = host.games._ids; pile(host, 33104, 32858, CUSTOM.c4_red, 21, '4gewinnt'); pile(host, 33112, 32858, CUSTOM.c4_yellow, 21, '4gewinnt'); },
 });
 // Schwerkraft: Stein fällt in die unterste freie Zeile der Spalte
 c4.onMove = function (host, c, it, m) {
   if (!inRect(this.area, m.x, m.y) || inRect(this.area, m.fx, m.fy)) return true;
   const isPiece = id => id === CUSTOM.c4_red || id === CUSTOM.c4_yellow;
+  if (it.n > 1 && (parseInt(m.count) || 1) > 1) m.count = 1; // immer nur ein Stein
   if (!isPiece(it.id)) return true;
   let y = this.area[3]; while (y >= this.area[1]) { const t = host.world.tile(m.x, y); if (!t || !t.some(i => isPiece(i.id))) break; y--; }
   if (y < this.area[1]) { host.msg(c.id, 'Diese Spalte ist voll.', 'white'); return false; }
