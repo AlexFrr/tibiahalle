@@ -20,7 +20,9 @@ export const fishing = {
     const L = host.layout.fishing; this.area = L.area; this.spawn = L.spawn; this.casts = new Map(); this.contest = null;
     this.water = new Set(L.water);
     lever(host, L.lever[0], L.lever[1], 'fishing', 'start', 'Start a 2-minute fishing contest');
+    lever(host, L.lever[0] - 2, L.lever[1], 'fishing', 'duel', 'Fishing duel: first to 10 points wins');
     this.actions.start = (host, c) => this.startContest(host, c);
+    this.actions.duel = (host, c) => this.startContest(host, c, 10);
     this.actions.reset = (host) => { this.endContest(host, true); };
   },
   isWater(host, x, y) { const t = host.world.tile(x, y); return !!(t && t[0] && this.water.has(t[0].id)); },
@@ -42,18 +44,22 @@ export const fishing = {
     clearTimeout(k.t2); this.casts.delete(c.id);
     let r = Math.random() * FISH.reduce((a, f) => a + f[3], 0); let f = FISH[0]; for (const x of FISH) { r -= x[3]; if (r <= 0) { f = x; break; } }
     host.giveItem(c.id, f[0], 1); host.effect(k.x, k.y, 2); host.sayAt(c.x, c.y, c.name + ' caught ' + f[1] + '!' + (f[2] >= 4 ? ' Wow!' : ''), f[2] >= 4 ? 'red' : 'orange');
-    if (this.contest && Date.now() < this.contest.end) { const s = this.contest.scores; s[c.name] = (s[c.name] || 0) + f[2]; host.msg(c.id, '+' + f[2] + ' points (' + s[c.name] + ' total)', 'green'); }
+    if (this.contest && Date.now() < this.contest.end) {
+      const s = this.contest.scores; s[c.name] = (s[c.name] || 0) + f[2];
+      if (this.contest.target) { host.msgAll('Fishing duel: ' + Object.entries(s).map(([n, p]) => n + ' ' + p).join(' · ') + ' (first to ' + this.contest.target + ')', 'orange'); if (s[c.name] >= this.contest.target) { host.later(300, () => this.endContest(host)); } }
+      else host.msg(c.id, '+' + f[2] + ' points (' + s[c.name] + ' total)', 'green');
+    }
   },
-  startContest(host, c) {
-    if (this.contest) { host.msg(c.id, 'A contest is already running (' + Math.ceil((this.contest.end - Date.now()) / 1000) + ' s left).'); return; }
-    this.contest = { end: Date.now() + 120000, scores: {} };
-    host.msgAll('Fishing contest started by ' + c.name + '! 2 minutes – fish 1, pike 2, perch/trout 3, salmon 4, marlin 10 points.', 'green');
-    this.cTimer = host.later(120000, () => this.endContest(host));
+  startContest(host, c, target) {
+    if (this.contest) { host.msg(c.id, 'A contest is already running.'); return; }
+    const ms = target ? 600000 : 120000; this.contest = { end: Date.now() + ms, scores: {}, target };
+    host.msgAll((target ? 'Fishing DUEL started by ' + c.name + ' – the first to ' + target + ' points wins!' : 'Fishing contest started by ' + c.name + '! 2 minutes') + ' (fish 1, pike 2, perch/trout 3, salmon 4, marlin 10 points)', 'green');
+    this.cTimer = host.later(ms, () => this.endContest(host));
   },
   endContest(host, silent) {
-    if (!this.contest) return; clearTimeout(this.cTimer); const s = Object.entries(this.contest.scores).sort((a, b) => b[1] - a[1]); this.contest = null;
+    if (!this.contest) return; clearTimeout(this.cTimer); this._lastTarget = this.contest.target; const s = Object.entries(this.contest.scores).sort((a, b) => b[1] - a[1]); this.contest = null;
     if (silent) return;
-    host.msgAll(s.length ? 'Fishing contest over: ' + s.map(([n, p]) => n + ' ' + p).join(', ') + ' – ' + s[0][0] + ' wins!' : 'Fishing contest over – nobody caught anything.', 'green');
+    host.msgAll(s.length ? 'Fishing ' + (this._lastTarget ? 'duel' : 'contest') + ' over: ' + s.map(([n, p]) => n + ' ' + p).join(', ') + ' – ' + s[0][0] + ' wins!' : 'Fishing contest over – nobody caught anything.', 'green');
     const w = s.length && players(host).find(p => p.name === s[0][0]); if (w) host.effect(w.x, w.y, 30);
   },
   onLeave(host, pid) { const k = this.casts.get(pid); if (k) { clearTimeout(k.t1); clearTimeout(k.t2); this.casts.delete(pid); } },

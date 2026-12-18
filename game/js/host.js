@@ -1,7 +1,7 @@
 // Host = referee. Validates every action and distributes changes to everyone.
 import { DXY, lookDir } from './world.js';
 
-export const STEP_MS = 260;
+export const STEP_MS = 110; // GM speed for everybody (was 260)
 const COLORS = { white: '#ffffff', green: '#00ee00', orange: '#f6a731', red: '#ff4040', blue: '#9f9dfd', yellow: '#ffff00' };
 export const SLOTS = ['head', 'neck', 'back', 'body', 'right', 'left', 'legs', 'feet', 'ring', 'ammo'];
 const RANGE = 9;

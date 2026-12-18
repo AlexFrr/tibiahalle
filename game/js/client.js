@@ -35,8 +35,8 @@ export class Client {
       case 'fx': this.effects.push({ x: op.x, y: op.y, e: op.e, start: performance.now() }); if (this.effects.length > 60) this.effects.shift(); break;
       case 'say': this.addText(op); if (op.name) this.ui.chat(op.name + ': ' + op.text, '#ffff00'); else this.ui.chat(op.text, op.color); break;
       case 'msg': this.status = { text: op.text, color: op.color, until: performance.now() + 3500 }; this.ui.chat(op.text, op.color); break;
-      case 'assetpart': if (this.things.modern) (this._assetParts = this._assetParts || []).push(this.things.modern.addSprites(op.sprites)); break;
-      case 'asset': if (this.things.modern) { const parts = this._assetParts || []; this._assetParts = []; Promise.all(parts).then(() => { if (op.p.a) this.things.modern.receivePack({ ...op.p, sprites: {} }); else { this.things.modern.waiting.delete(op.p.kind + op.p.id); this.things.modern.missing.add(op.p.kind + op.p.id); } }); } break;
+      case 'assetpart': if (this.things.modern) { (this._assetParts = this._assetParts || []).push(this.things.modern.addSprites(op.sprites)); Object.assign(this._assetSprites = this._assetSprites || {}, op.sprites); } break;
+      case 'asset': if (this.things.modern) { const parts = this._assetParts || []; this._assetParts = []; const spr = this._assetSprites || {}; this._assetSprites = {}; Promise.all(parts).then(() => { if (op.p.a) this.things.modern.receivePack({ ...op.p, sprites: spr }); else { this.things.modern.waiting.delete(op.p.kind + op.p.id); this.things.modern.missing.add(op.p.kind + op.p.id); } }); } break;
       case 'hostupdate': window._hostUpdating = true; this.ui.chat('The host is installing update v' + op.v + ' – you will be reconnected automatically.', '#e8c86a'); break;
       case 'kick':
         if (/Version mismatch: host has v(\d+), you have v(\d+)/.test(op.text) && +RegExp.$1 > +RegExp.$2 && window._restartForUpdate) { this.ui.chat('The host already has v' + RegExp.$1 + ' – updating and reconnecting automatically…', '#e8c86a'); window._hostUpdating = true; setTimeout(window._restartForUpdate, 1000); break; }

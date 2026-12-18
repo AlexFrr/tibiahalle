@@ -56,12 +56,12 @@ export class Modern {
       this.dir = dir; this.local = true; return true;
     } catch (e) { console.warn('modern assets:', e); return false; }
   }
-  has(kind, id) { return this.local ? this.raw[kind].has(id) : this.packs.has(kind + id); }
+  has(kind, id) { return this.packs.has(kind + id) || (this.local && this.raw[kind].has(id)); }
   appearance(kind, id) {
     const key = kind + id; if (this.parsed.has(key)) return this.parsed.get(key);
     let a = null;
-    if (this.local) { const r = this.raw[kind].get(id); if (r) a = parseAppearance(r); }
-    else { const p = this.packs.get(key); if (p) a = p.a; else this.ask(kind, id); }
+    const p = this.packs.get(key);
+    if (p) a = p.a; else if (this.local) { const r = this.raw[kind].get(id); if (r) a = parseAppearance(r); } else this.ask(kind, id);
     if (a) this.parsed.set(key, a); return a;
   }
   ask(kind, id) { const key = kind + id; if (this.waiting.has(key) || this.missing.has(key) || !this.request) return; this.waiting.add(key); this.request(kind, id); }
@@ -90,7 +90,24 @@ export class Modern {
     this.sprites.set(sid, c); return c;
   }
   // ---- packs: what the host sends to players without a local client ----
+  // pack files: graphics extracted once (data/modern-pack.json next to Tibia.spr) + cache of packs received from hosts
+  cachePath() { try { const path = window.require('path'), os = window.require('os'); return path.join(window.require('process').env.APPDATA || os.homedir(), 'TibiaHalle', 'modern-cache.json'); } catch (e) { return null; } }
+  async loadPackFiles(dataDir) {
+    if (!window.require) return 0; const fs = window.require('fs'), path = window.require('path'); let n = 0;
+    let exeDir = null; try { exeDir = path.dirname(window.require('process').execPath); } catch (e) { }
+    for (const file of [dataDir && path.join(dataDir, 'modern-pack.json'), exeDir && path.join(exeDir, 'modern-pack.json'), this.cachePath()]) {
+      try { if (!file || !fs.existsSync(file)) continue; const P = JSON.parse(fs.readFileSync(file, 'utf8'));
+        for (const [kind, key] of [['item', 'items'], ['outfit', 'outfits']]) for (const [id, e] of Object.entries(P[key] || {})) { if (this.packs.has(kind + id)) continue; await this.receivePack({ kind, id: +id, a: e.a, sprites: e.sprites }, true); n++; } } catch (e) { console.warn('pack', file, e); }
+    }
+    return n;
+  }
+  saveToCache(p) {
+    try { const fs = window.require('fs'), path = window.require('path'); const f = this.cachePath(); let P = { v: 1, items: {}, outfits: {} }; try { P = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { }
+      P[p.kind === 'item' ? 'items' : 'outfits'][p.id] = { a: p.a, sprites: p.sprites }; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(P)); } catch (e) { }
+  }
+  hasAny() { return this.local || this.packs.size > 0; }
   makePack(kind, id) {
+    const pk = this.packs.get(kind + id); if (pk && pk.sprites && Object.keys(pk.sprites).length) return pk;
     const a = this.appearance(kind, id); if (!a) return null;
     const sids = new Set(); for (const g of a.groups) for (const s of g.spr) sids.add(s);
     const sprites = {}; for (const s of sids) { const c = this.sprite(s); if (c) sprites[s] = c.toDataURL('image/png'); }
@@ -99,9 +116,10 @@ export class Modern {
   addSprites(sprites) {
     return Promise.all(Object.entries(sprites || {}).map(([sid, url]) => new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); c._img = x.getImageData(0, 0, c.width, c.height); this.sprites.set(+sid, c); res(); }; im.onerror = res; im.src = url; })));
   }
-  async receivePack(p) {
+  async receivePack(p, fromFile) {
     if (!p || !p.a) return; const key = p.kind + p.id;
+    if (!fromFile && p.sprites && Object.keys(p.sprites).length && window.require) this.saveToCache(p);
     await Promise.all(Object.entries(p.sprites || {}).map(([sid, url]) => new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); c._img = x.getImageData(0, 0, c.width, c.height); this.sprites.set(+sid, c); res(); }; im.onerror = res; im.src = url; })));
-    this.packs.set(key, p); this.parsed.delete(key); this.waiting.delete(key); if (this.onLoaded) this.onLoaded(p.kind, p.id);
+    this.packs.set(key, p); this.parsed.delete(key); this.missing.delete(key); this.waiting.delete(key); if (this.onLoaded) this.onLoaded(p.kind, p.id);
   }
 }

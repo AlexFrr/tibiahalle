@@ -27,7 +27,10 @@ async function boot() {
   window.MAP_VERSION = layout.mapVersion || 1;
   // newer graphics from an installed Tibia client (optional)
   modern = new Modern(); things.modern = modern; window._modern = modern;
-  modernLocal = modern.tryLoadLocal(params.get('modern') || null);
+  // graphics pack (extracted once from a newer Tibia client) next to Tibia.spr + cache of packs received from hosts.
+  // Reading an installed Tibia client directly is only a developer option (?modern=<assets dir>).
+  await modern.loadPackFiles(window.DATA_DIR);
+  modernLocal = params.get('modern') ? modern.tryLoadLocal(params.get('modern')) : false;
   modern.onLoaded = () => { things.outfitCache.clear(); things.modernT.clear(); };
   const RETRO = [['Retro Warrior', 962, 963], ['Retro Summoner', 964, 965], ['Retro Noble', 966, 967], ['Retro Mage', 968, 969], ['Retro Knight', 970, 971], ['Retro Hunter', 972, 973], ['Retro Citizen', 974, 975]];
   outfits = (await loadJSON('assets/outfits.json'));
@@ -84,7 +87,7 @@ function openOutfitWindow(cb) { ofEdit = { ...outfit }; ofCallback = cb; $('ofAl
 function buildOutfitList() {
   const q = $('ofSearch').value.toLowerCase(); const sex = document.querySelector('input[name=sex]:checked').value; const el = $('ofList'); el.innerHTML = '';
   let list = outfits.map(o => ({ name: o.name, type: sex === 'f' ? (o.f || o.m) : (o.m || o.f) }));
-  if ($('ofAll').checked) { list = []; const ids = new Set(things.dat.outfit.keys()); if (modernLocal) for (const id of modern.raw.outfit.keys()) ids.add(id); for (const id of [...ids].sort((a, b) => a - b)) list.push({ name: outfitName(id) + ' (' + id + ')', type: id }); }
+  if ($('ofAll').checked) { list = []; const ids = new Set(things.dat.outfit.keys()); if (modernLocal) for (const id of modern.raw.outfit.keys()) ids.add(id); for (const k of modern.packs.keys()) if (k.startsWith('outfit')) ids.add(+k.slice(6)); for (const id of [...ids].sort((a, b) => a - b)) list.push({ name: outfitName(id) + ' (' + id + ')', type: id }); }
   for (const o of list) {
     if (q && !o.name.toLowerCase().includes(q)) continue;
     const d = document.createElement('div'); d.className = 'ofitem' + (o.type === ofEdit.type ? ' sel' : ''); d.textContent = o.name;
@@ -323,7 +326,7 @@ async function startHost() {
   const code = ($('hostCode').value || makeRoomCode()).toUpperCase().trim().replace(/[^A-Z0-9]/g, '') || makeRoomCode(); store.set('roomCode', code); store.set('lastSession', { role: 'host', code });
   const hw = new World(things); hw.loadMap(map);
   const games = allGames(); games._ids = ids;
-  host = new Host(hw, games, layout.spawn, layout, extra); window._host = host; host.modern = modernLocal ? modern : null;
+  host = new Host(hw, games, layout.spawn, layout, extra); window._host = host; host.modern = modern.hasAny() ? modern : null;
   if (params.get('cont') || ($('optContinue').checked && !$('contWrap').classList.contains('hidden'))) { const s = readSave(code); const r = s && host.restore(s); if (r === 'partial') ui.chat('The arcade map was updated, so the room starts fresh – your equipment, backpack and chips were kept.', '#e8c86a'); }
   const info = [];
   if (params.get('net') === 'bc') { await hostBC(code, c => host.attach(c)); info.push('Test mode (BC): ' + code); }

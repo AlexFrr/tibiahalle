@@ -174,3 +174,12 @@ button.big { display: block; width: 100%; padding: 7px; margin: 6px 0; font-weig
 .p10laid { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 3px 0; } .p10grp { display: flex; gap: 2px; padding: 2px; border: 1px solid #444; border-radius: 4px; }
 .p10grp.can { cursor: pointer; } .p10grp.can:hover, .p10grp.over { border-color: #e8c86a; }
 .crules { margin-top: 6px; } .crules label { margin-right: 8px; white-space: nowrap; }
+/* ---- Tibia Duel ---- */
+.duelrow { display: flex; gap: 10px; margin-bottom: 8px; } .duelf { flex: 1; background: #1d1d1d; border: 1px solid #333; padding: 5px; border-radius: 4px; } .duelf.mine { border-color: #7CFC00; }
+.bar { position: relative; height: 14px; background: #300; margin-top: 4px; border: 1px solid #000; } .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #c00; } .bar.mp { background: #002; } .bar.mp i { background: #2050e0; }
+.bar span { position: relative; font-size: 10px; color: #fff; padding-left: 4px; }
+.duelspells { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; } .spellbtn { text-align: left; padding: 5px; line-height: 1.25; } .spellbtn i { color: #f6a731; } .spellbtn.sel { outline: 2px solid #7CFC00; } .spellbtn .ic { font-size: 16px; }
+/* ---- Hangman ---- */
+.hmwrap { display: flex; gap: 14px; align-items: center; } .hmword { display: flex; flex-wrap: wrap; gap: 4px; font: bold 22px Verdana, sans-serif; color: #fff; }
+.hmword span { min-width: 20px; border-bottom: 3px solid #e8c86a; text-align: center; } .hmword span.gap { border: none; min-width: 12px; }
+.hmkeys { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0; max-width: 460px; } .hmkeys button { width: 30px; padding: 3px 0; } .hmin { background: #111; color: #fff; border: 1px solid #555; padding: 3px; width: 220px; }
