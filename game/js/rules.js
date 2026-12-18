@@ -19,6 +19,7 @@ export const RULES = {
 • Whoever has only 2 stones left or cannot move loses.`,
   reversi: `Reversi / Othello. Drag a stone from your pile onto the board.
 • You may only place where you enclose at least one line of the other colour (horizontal, vertical or diagonal) – everything enclosed flips to your colour automatically.
+• Rings on the board show where the colour whose turn it is may place a stone.
 • Turns alternate automatically (banner at the top). If you cannot move, the other colour plays again. After 60 seconds the other colour may move.
 • When nobody can move anymore, the colour with more stones wins.`,
   ttt: `Tic-Tac-Toe: X and O take turns placing on the 3×3 field. Three in a row (row, column or diagonal) wins. Full board without a row = draw.`,

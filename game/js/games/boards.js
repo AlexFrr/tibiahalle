@@ -65,7 +65,7 @@ reversi.onMove = function (host, c, it, m) {
   if (m.fx !== undefined && inRect(this.area, m.fx, m.fy)) { host.msg(c.id, 'Stones on the board stay where they are.'); return false; }
   if (this.stoneAt(host, m.x, m.y)) { host.msg(c.id, 'There is already a stone.'); return false; }
   if (this.next && k !== this.next && this.hasMove(host, this.next)) { host.msg(c.id, "It is " + this.colName(host, this.next) + "'s turn."); return false; }
-  const f = this.flipsFor(host, m.x, m.y, k); if (!f.length) { host.msg(c.id, 'Not a valid move – you have to enclose at least one stone of the other colour.'); return false; }
+  const f = this.flipsFor(host, m.x, m.y, k); if (!f.length) { host.msg(c.id, 'Not a valid move for ' + this.colName(host, k) + ' – you must enclose at least one line of the other colour (the rings on the board show the possible fields).'); return false; }
   this._pend = { u: m.u, k, f }; return true;
 };
 reversi.afterMove = function (host, c, it, m) {
@@ -85,7 +85,8 @@ reversi.onReset = function (host) { this.next = null; this._pend = null; if (hos
 // whose turn + 60 s limit (then the other colour may move)
 reversi.syncTurn = function (host) {
   clearTimeout(this._tt); const tid = this._tid = (this._tid || 0) + 1;
-  host.emit({ t: 'setting', k: 'reversiTurn', v: this.next ? { turn: this.colName(host, this.next), area: this.area, until: Date.now() + 60000 } : null });
+  const moves = []; if (this.next) { const [x0, y0, x1, y1] = this.area; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (this.flipsFor(host, x, y, this.next).length) moves.push([x, y]); }
+  host.emit({ t: 'setting', k: 'reversiTurn', v: this.next ? { turn: this.colName(host, this.next), area: this.area, until: Date.now() + 60000, moves } : null });
   if (!this.next) return;
   this._tt = host.later(60000, () => { if (this._tid !== tid || !this.next) return; const o = this.next === 'a' ? 'b' : 'a';
     if (!this.hasMove(host, o)) return; host.sayAt(this.spawn[0], this.spawn[1], this.colName(host, this.next) + ' took too long – ' + this.colName(host, o) + "'s turn.", 'orange'); this.next = o; this.syncTurn(host); });

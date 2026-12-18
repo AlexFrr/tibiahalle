@@ -148,6 +148,7 @@ export class Client {
         for (const it of order[3]) th.drawItem(ctx, it.id, sx, sy, x, y, it.n, now);
       } else { const cs = byTile.get(x + ',' + y); if (cs) for (const c of cs) this.drawCreature(ctx, c, now, ox, oy, 0); }
     }
+    { const V = this.world.settings.reversiTurn; if (V && V.moves && this.ui.setting('showHints', true)) { const pulse = 0.65 + 0.3 * Math.sin(now / 250); ctx.save(); ctx.lineWidth = 2.5; ctx.strokeStyle = V.turn === 'White' ? `rgba(255,255,255,${pulse})` : `rgba(0,0,0,${pulse + 0.2})`; for (const [x, y] of V.moves) { ctx.beginPath(); ctx.arc(x * TILE + ox + 12, y * TILE + oy + 12, 6, 0, Math.PI * 2); ctx.stroke(); } ctx.restore(); } }
     this.effects = this.effects.filter(e => { const f = Math.floor((now - e.start) / 100); return th.drawEffect(ctx, e.e, e.x * TILE + ox, e.y * TILE + oy, f); });
     if (this.mouse) { const r = this.canvas.getBoundingClientRect(); const mx = this.mouse[0] - r.left, my = this.mouse[1] - r.top; this.hover = (mx >= 0 && my >= 0 && mx < r.width && my < r.height && this.inView(mx, my)) ? this.screenToTile(mx, my) : null; }
     if (this.hover && !this.ui.modalOpen()) { ctx.strokeStyle = this.drag && this.drag.moved ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1; ctx.strokeRect(this.hover[0] * TILE + ox + 0.5, this.hover[1] * TILE + oy + 0.5, 31, 31); }
