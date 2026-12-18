@@ -53,8 +53,7 @@ export class Client {
     const lines = []; const words = String(op.text).split(' '); let cur = '';
     for (const w of words) { if ((cur + ' ' + w).trim().length > 34) { if (cur.trim()) lines.push(cur.trim()); cur = w; } else cur += ' ' + w; }
     if (cur.trim()) lines.push(cur.trim());
-    if (op.name) lines.unshift(op.name + ' says:');
-    this.texts.push({ x: op.x, y: op.y, lines: lines.slice(0, 8), color: op.color || '#ffff00', start: performance.now(), dur: TEXT_LIFE + String(op.text).length * 50 });
+    this.texts.push({ x: op.x, y: op.y, name: op.name || null, lines: lines.slice(0, 8), color: op.color || '#ffff00', start: performance.now(), dur: TEXT_LIFE + String(op.text).length * 50 });
     if (this.texts.length > 30) this.texts.shift();
   }
   // ---------- own movement ----------
@@ -183,13 +182,18 @@ export class Client {
     }
     const [camx, camy] = this.camera(now);
     this.texts = this.texts.filter(t => now - t.start < t.dur);
-    const stack = new Map();
-    for (let i = this.texts.length - 1; i >= 0; i--) {
-      const t = this.texts[i]; const key = t.x + ',' + t.y; const off = stack.get(key) || 0; const cnt = (stack.get(key + 'n') || 0) + 1; stack.set(key + 'n', cnt); if (cnt > 3) continue;
-      const [sx, sy0] = toScr(t.x * TILE - camx + TILE + TILE / 2 - 8, t.y * TILE - camy + TILE - 8); const sy = sy0 - 22 * fsc; // right above the name, independent of zoom
-      let y = sy - off - t.lines.length * lh;
-      for (const l of t.lines) { F.draw(ctx, l, sx, y, t.color, 'center', fsc); y += lh; }
-      stack.set(key, off + t.lines.length * lh + 2 * fsc);
+    // Tibia style: one block per speaker and spot – "Name says:" once, every message as its own line(s) below,
+    // the block is centred around the speaker's head (grows up and down)
+    const groups = new Map();
+    for (const t of this.texts) { const k = t.x + ',' + t.y + '|' + (t.name || '#' + t.color); let g = groups.get(k); if (!g) { g = { x: t.x, y: t.y, name: t.name, color: t.color, lines: [], last: 0 }; groups.set(k, g); } g.lines.push(...t.lines); g.last = Math.max(g.last, t.start); }
+    const used = new Map(); // keeps different blocks on the same spot apart
+    for (const g of [...groups.values()].sort((a, b) => b.last - a.last)) {
+      const lines = (g.name ? [g.name + ' says:'] : []).concat(g.lines.slice(-10));
+      const [sx, sy0] = toScr(g.x * TILE - camx + TILE + TILE / 2 - 8, g.y * TILE - camy + TILE - 8); const nameY = sy0 - 22 * fsc;
+      const pk = g.x + ',' + g.y; const shift = used.get(pk) || 0;
+      let y = nameY - Math.ceil((lines.length - 1) / 2) * lh - shift;
+      used.set(pk, shift + Math.ceil(lines.length / 2) * lh + 2 * fsc);
+      for (const l of lines) { F.draw(ctx, l, sx, y, g.color, 'center', fsc); y += lh; }
     }
     if (this.status && now < this.status.until) F.draw(ctx, this.status.text, L.ox + VIEW_W * TILE * L.s / 2, L.oy + VIEW_H * TILE * L.s - 22 * fsc, this.status.color, 'center', fsc);
     if (this.ui.setting('showFps', false)) F.draw(ctx, this.fps + ' fps', L.ox + 4, L.oy + 4, '#ffffff', 'left', 1);
@@ -226,7 +230,7 @@ export class Client {
       if (e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && !/^Numpad/.test(e.code) && !(e.code === 'Space' && !this.ui.chatText())) { this.ui.focusChat(); return; }
       if (e.code === 'Escape') { this.path = []; this.drag = null; this.setCursor(''); return; }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.send({ r: 'act' }); this.ui.focusChat(); return; }
-      if (KEYDIR[e.code] !== undefined || e.code.startsWith('Control')) { this.keys.add(e.code); this.keyOrder = this.keyOrder.filter(k => k !== e.code); this.keyOrder.push(e.code); if (this.keyOrder.length > 20) this.keyOrder.shift(); e.preventDefault(); }
+      if (KEYDIR[e.code] !== undefined || e.code.startsWith('Control')) { this.keys.add(e.code); this.keyOrder = this.keyOrder.filter(k => k !== e.code); this.keyOrder.push(e.code); if (this.keyOrder.length > 20) this.keyOrder.shift(); e.preventDefault(); if (!e.repeat && KEYDIR[e.code] !== undefined && !e.ctrlKey && this.my && !this.my.auto) { this.path = []; this.tryStep(KEYDIR[e.code]); } }
     });
     window.addEventListener('keyup', e => { this.keys.delete(e.code); });
     window.addEventListener('blur', () => { this.keys.clear(); this.keyOrder = []; });
