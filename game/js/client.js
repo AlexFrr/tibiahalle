@@ -41,6 +41,7 @@ export class Client {
       case 'kick':
         if (/Version mismatch: host has v(\d+), you have v(\d+)/.test(op.text) && +RegExp.$1 > +RegExp.$2 && window._restartForUpdate) { this.ui.chat('The host already has v' + RegExp.$1 + ' – updating and reconnecting automatically…', '#e8c86a'); window._hostUpdating = true; setTimeout(window._restartForUpdate, 1000); break; }
         this.ui.chat(op.text, '#ff4040'); this.ui.alert && this.ui.alert(op.text); break;
+      case 'renamed': this.ui.onRenamed && this.ui.onRenamed(op.name); break;
       case 'inv': this.inv = op.inv; this.ui.onInventory && this.ui.onInventory(this.inv); break;
       case 'game': this.ui.onGameState && this.ui.onGameState(op); break;
       default: this.world.apply(op);

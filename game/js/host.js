@@ -304,9 +304,17 @@ export class Host {
     const needAdmin = () => { if (!c.admin) { this.msg(c.id, 'Only admins can do that (the host can use /admin <name>).', 'red'); return true; } return false; };
     switch (cmd) {
       case 'help': case 'hilfe': case 'h':
-        this.msg(c.id, 'Commands: /goto <game>, /tp <name>, /roll, /pos, /games, /i <id|name>[, count] (admin), /reset <game|all> (admin), /admin <name> (host), /speed <ms> (admin), /skin <game> <set>, /save (host). ' + this.games.filter(g => g.help).map(g => g.help).join(' · '), 'blue'); return;
+        this.msg(c.id, 'Commands: /goto <game>, /tp <name>, /name <new name>, /roll, /pos, /games, /i <id|name>[, count] (admin), /reset <game|all> (admin), /admin <name> (host), /speed <ms> (admin), /skin <game> <set>, /save (host). ' + this.games.filter(g => g.help).map(g => g.help).join(' · '), 'blue'); return;
       case 'games': case 'spiele': this.msg(c.id, 'Games: ' + this.games.filter(g => g.area || g.spawn).map(g => g.name + ' (' + g.id + ')').join(', '), 'blue'); return;
       case 'pos': this.msg(c.id, `Your position: ${c.x}, ${c.y}, 7`, 'blue'); return;
+      case 'name': case 'rename': {
+        const n = parts.join(' ').replace(/[^\w äöüÄÖÜß'.-]/g, '').slice(0, 20).trim(); if (!n) { this.msg(c.id, 'Usage: /name <new name>', 'red'); return; }
+        if (n === c.name) return; if ([...this.world.creatures.values()].some(o => o.id !== c.id && o.name.toLowerCase() === n.toLowerCase())) { this.msg(c.id, 'This name is already taken.', 'red'); return; }
+        const old = c.name; this.emit({ t: 'outfit', id: c.id, outfit: c.outfit, name: n }); this.msgAll(old + ' is now called ' + n + '.', 'green');
+        if (this.savedInvs[old] && !this.savedInvs[n]) { this.savedInvs[n] = this.savedInvs[old]; delete this.savedInvs[old]; }
+        for (const g of this.games) if (g.id === 'ludo' && g.sync) g.sync(this);
+        this.emit({ t: 'renamed', name: n }, c.id); return;
+      }
       case 'roll': case 'wuerfel': case 'dice': { const n = 1 + Math.floor(Math.random() * 6); this.sayAt(c.x, c.y, c.name + ' rolled a ' + n + '.'); this.effect(c.x, c.y, 27); return; }
       case 'goto': { const g = this.gameByName(parts.join(' ')); if (!g || !g.spawn) { this.msg(c.id, 'Unknown game. /games lists all.', 'red'); return; } this.teleport(c.id, g.spawn[0], g.spawn[1]); if (g.help) this.msg(c.id, g.help, 'blue'); return; }
       case 'tp': { if (parts.length === 2 && parts.every(v => /^\d+$/.test(v))) { const x = +parts[0], y = +parts[1]; const w = this.world; if (x < w.x0 || y < w.y0 || x >= w.x0 + w.w || y >= w.y0 + w.h) return; const p = this.freeSpot(x, y); if (!this.world.walkable(p[0], p[1])) { this.msg(c.id, 'You cannot go there.'); return; } this.teleport(c.id, p[0], p[1]); return; }

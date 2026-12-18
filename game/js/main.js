@@ -12,7 +12,13 @@ import allGames from './games/index.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const store = { get(k, d) { try { const v = localStorage.getItem('th_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('th_' + k, JSON.stringify(v)); } catch (e) { } } };
+// settings: localStorage + a small file next to the game data (survives hard restarts/updates, where localStorage may not be flushed yet)
+const SETTINGS_FILE = (() => { try { const path = window.require('path'), os = window.require('os'); return path.join(window.require('process').env.APPDATA || os.homedir(), 'TibiaHalle', 'settings.json'); } catch (e) { return null; } })();
+let fileStore = {}; try { if (SETTINGS_FILE) fileStore = JSON.parse(window.require('fs').readFileSync(SETTINGS_FILE, 'utf8')) || {}; } catch (e) { fileStore = {}; }
+let _fsT = null; const flushFile = () => { _fsT = null; try { const fs = window.require('fs'), path = window.require('path'); fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true }); fs.writeFileSync(SETTINGS_FILE, JSON.stringify(fileStore)); } catch (e) { } };
+const FILE_KEYS = new Set(['name', 'outfit2', 'lastSession', 'lastJoin', 'roomCode', 'autoRejoin', 'settings', 'sideCols', 'panelLayout', 'mmSize', 'gamesList', 'bigMapPos']);
+const store = { get(k, d) { try { const v = localStorage.getItem('th_' + k); if (v !== null) return JSON.parse(v); } catch (e) { } return (k in fileStore) ? fileStore[k] : d; },
+  set(k, v) { try { localStorage.setItem('th_' + k, JSON.stringify(v)); } catch (e) { } if (SETTINGS_FILE && FILE_KEYS.has(k)) { fileStore[k] = v; if (k === 'name' || k === 'lastSession') flushFile(); else if (!_fsT) _fsT = setTimeout(flushFile, 500); } } };
 let things, names, ids, map, layout, outfits, extra, font, client, host = null, conn = null, minimap = null, gamesMeta = [];
 const settings = Object.assign({ showNames: true, showFps: false }, store.get('settings', {}));
 
@@ -127,12 +133,15 @@ function setupModals() {
   $('setSpeed').oninput = () => { $('setSpeedV').textContent = $('setSpeed').value; };
   $('setSpeed').onchange = () => client && client.send({ r: 'say', text: '/speed ' + $('setSpeed').value });
   $('setTibiaRange').onchange = () => client && client.send({ r: 'say', text: '/tibiarange' });
+  const doName = () => { const v = $('setName').value.trim(); if (!v) return; store.set('name', v); if (client) client.send({ r: 'say', text: '/name ' + v }); };
+  $('setNameBtn').onclick = doName; $('setName').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') doName(); });
   panels = new Panels(store); const cc = panels.counts(); $('setColsL').value = cc.L; $('setColsR').value = cc.R;
   $('setColsL').onchange = $('setColsR').onchange = () => panels.setCounts(+$('setColsL').value, +$('setColsR').value);
   $('setLayoutReset').onclick = () => { panels.reset(); $('setColsL').value = 0; $('setColsR').value = 1; };
 }
 let panels = null;
 function openSettings() {
+  $('setName').value = (client && client.my && client.my.name) || store.get('name', '');
   const st = client ? client.world.settings : {}; $('setSpeed').value = st.stepMs || STEP_MS; $('setSpeedV').textContent = $('setSpeed').value; $('setTibiaRange').checked = !!st.tibiaRange;
   $('setSpeed').disabled = $('setTibiaRange').disabled = !amAdmin(); $('settingsWin').classList.remove('hidden');
 }
@@ -163,6 +172,7 @@ const ui = {
   setting(k, d) { return settings[k] === undefined ? d : settings[k]; },
   isAdmin() { return amAdmin(); },
   onSnapshot() { renderPlayers(); renderGames(); if (minimap) minimap.ready = false; },
+  onRenamed(n) { store.set('name', n); $('sName').value = n; },
   onPlayers() { renderPlayers(); renderGames(); $('btnCreative').classList.toggle('hidden', !amAdmin()); },
   onInventory(inv) { renderInventory(inv); },
   onGameState(op) { for (const g of allGamesList) if (g.id === op.g && g.ui) g.ui.update(op, uiApi()); },
@@ -378,7 +388,7 @@ function refreshSaveInfo() {
 
 // ================= Start =================
 function setupStart() {
-  $('sName').value = store.get('name', ''); $('joinCode').value = store.get('lastJoin', '');
+  $('sName').value = store.get('name', ''); $('sName').addEventListener('input', () => { const v = $('sName').value.trim(); if (v) store.set('name', v); }); $('joinCode').value = store.get('lastJoin', '');
   $('hostCode').value = store.get('roomCode', null) || makeRoomCode();
   $('hostCode').oninput = refreshSaveInfo; $('btnNewCode').onclick = () => { $('hostCode').value = makeRoomCode(); refreshSaveInfo(); };
   refreshSaveInfo(); updateStartPreview();
