@@ -17,10 +17,10 @@ export const RULES = {
 • Three in a row along a line = a mill: remove one stone of your opponent (if possible not one from a mill).
 • With only 3 stones left you may jump anywhere.
 • Whoever has only 2 stones left or cannot move loses.`,
-  reversi: `Reversi / Othello. Take a stone from your pile and drag it onto the board.
-• Place it so that a line of your opponent's stones lies between it and one of yours (horizontal, vertical or diagonal). Then right-click each enclosed stone to flip it to your colour.
-• If you cannot enclose anything you must pass.
-• When nobody can move, whoever has more stones wins.`,
+  reversi: `Reversi / Othello. Drag a stone from your pile onto the board.
+• You may only place where you enclose at least one line of the other colour (horizontal, vertical or diagonal) – everything enclosed flips to your colour automatically.
+• Turns alternate automatically. If you cannot move, the other colour plays again.
+• When nobody can move anymore, the colour with more stones wins.`,
   ttt: `Tic-Tac-Toe: X and O take turns placing on the 3×3 field. Three in a row (row, column or diagonal) wins. Full board without a row = draw.`,
   '4gewinnt': `Connect Four: drop red and yellow discs in turns. The first one with 4 in a row (horizontal, vertical or diagonal) wins.`,
   fussball: `Football: score in the opponent's goal.

@@ -46,6 +46,42 @@ export const reversi = board({
     for (let i = 0; i < 30; i++) put(w, ...S([33124, 32847]), ids.reversi_b, { tag: { zone: 'reversi' } });
   },
 });
+// automatic rules: only legal moves, enclosed stones flip by themselves, turns alternate (pass if you cannot move)
+const RDIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+reversi.stoneAt = function (host, x, y) { const t = host.world.tile(x, y); if (!t) return null; for (const i of t) { const k = i.tag && i.tag.zone === 'reversi' && this.kindOf(i.id); if (k) return { k, u: i.u }; } return null; };
+reversi.flipsFor = function (host, x, y, k) {
+  if (!inRect(this.area, x, y) || this.stoneAt(host, x, y)) return [];
+  const out = [];
+  for (const [dx, dy] of RDIRS) { const line = []; let cx = x + dx, cy = y + dy;
+    while (inRect(this.area, cx, cy)) { const s = this.stoneAt(host, cx, cy); if (!s) { line.length = 0; break; } if (s.k === k) break; line.push(s.u); cx += dx; cy += dy; }
+    if (line.length && inRect(this.area, cx, cy) && (this.stoneAt(host, cx, cy) || {}).k === k) out.push(...line); }
+  return out;
+};
+reversi.hasMove = function (host, k) { const [x0, y0, x1, y1] = this.area; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (this.flipsFor(host, x, y, k).length) return true; return false; };
+reversi.colName = function (host, k) { return (this.cur(k) === CUSTOM.go_white || k === 'a') ? 'White' : 'Black'; };
+reversi.onMove = function (host, c, it, m) {
+  const k = this.kindOf && this.kindOf(it.id); if (!k || !inRect(this.area, m.x, m.y)) { this._pend = null; return true; }
+  m.count = 1;
+  if (m.fx !== undefined && inRect(this.area, m.fx, m.fy)) { host.msg(c.id, 'Stones on the board stay where they are.'); return false; }
+  if (this.stoneAt(host, m.x, m.y)) { host.msg(c.id, 'There is already a stone.'); return false; }
+  if (this.next && k !== this.next && this.hasMove(host, this.next)) { host.msg(c.id, "It is " + this.colName(host, this.next) + "'s turn."); return false; }
+  const f = this.flipsFor(host, m.x, m.y, k); if (!f.length) { host.msg(c.id, 'Not a valid move – you have to enclose at least one stone of the other colour.'); return false; }
+  this._pend = { u: m.u, k, f }; return true;
+};
+reversi.afterMove = function (host, c, it, m) {
+  const p = this._pend; this._pend = null; if (!p || !inRect(this.area, m.x, m.y)) return;
+  const id = this.cur(p.k); const placed = this.stoneAt(host, m.x, m.y); if (placed && host.world.findItem(placed.u)) host.transform(placed.u, id);
+  p.f.forEach((u, i) => host.later(80 * i, () => { if (host.world.findItem(u)) { const f = host.world.findItem(u); host.transform(u, id); host.effect(f.x, f.y, 13); } }));
+  const o = p.k === 'a' ? 'b' : 'a';
+  host.later(80 * p.f.length + 100, () => {
+    if (this.hasMove(host, o)) { this.next = o; return; }
+    if (this.hasMove(host, p.k)) { this.next = p.k; host.sayAt(m.x, m.y, this.colName(host, o) + ' cannot move – ' + this.colName(host, p.k) + ' again!', 'orange'); return; }
+    let na = 0, nb = 0; const [x0, y0, x1, y1] = this.area; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const s = this.stoneAt(host, x, y); if (s) s.k === 'a' ? na++ : nb++; }
+    const txt = na === nb ? 'Draw ' + na + ':' + nb + '!' : (na > nb ? this.colName(host, 'a') : this.colName(host, 'b')) + ' wins ' + Math.max(na, nb) + ':' + Math.min(na, nb) + '!';
+    host.sayAt(m.x, m.y, 'Game over – ' + txt, 'green'); host.effect(m.x, m.y, 30); this.next = null;
+  });
+};
+reversi.onReset = function () { this.next = null; this._pend = null; };
 reversi.onUse = function (host, c, it, x, y) {
   const k = this.kindOf && this.kindOf(it.id); if (!k || !it.tag || it.tag.zone !== 'reversi') return false;
   if (!inRect(this.area, x, y)) return false;
