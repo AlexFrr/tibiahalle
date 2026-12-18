@@ -1,7 +1,7 @@
 // Host = referee. Validates every action and distributes changes to everyone.
 import { DXY, lookDir } from './world.js';
 
-export const STEP_MS = 110; // GM speed for everybody (was 260)
+export const STEP_MS = 100; // GM speed for everybody (was 260)
 const COLORS = { white: '#ffffff', green: '#00ee00', orange: '#f6a731', red: '#ff4040', blue: '#9f9dfd', yellow: '#ffff00' };
 export const SLOTS = ['head', 'neck', 'back', 'body', 'right', 'left', 'legs', 'feet', 'ring', 'ammo'];
 const RANGE = 9;
@@ -314,7 +314,7 @@ export class Host {
         this.handleMove(c.id, c, { from: { k: 'new', id }, to: { k: 'map', x: tx, y: ty }, count: parseInt(cnt) || 1 });
         this.effect(tx, ty, 13); return;
       }
-      case 'speed': { if (needAdmin()) return; const v = Math.max(80, Math.min(1000, parseInt(parts[0]) || STEP_MS)); this.emit({ t: 'setting', k: 'stepMs', v }); this.msgAll('Walking speed: ' + v + ' ms per step.', 'green'); return; }
+      case 'speed': { if (needAdmin()) return; const v = Math.max(80, Math.min(1000, parseInt(parts[0]) || STEP_MS)); this.emit({ t: 'setting', k: 'stepMs', v }); this.emit({ t: 'setting', k: 'stepMsSet', v: true }); this.msgAll('Walking speed: ' + v + ' ms per step.', 'green'); return; }
       case 'tibiarange': { if (needAdmin()) return; const v = !this.world.settings.tibiaRange; this.emit({ t: 'setting', k: 'tibiaRange', v }); this.msgAll('Tibia rules for moving/pushing (must stand next to it): ' + (v ? 'ON' : 'OFF'), 'green'); return; }
       case 'skin': case 'figures': {
         const g = this.gameByName(parts[0]); if (!g || !g.skinSets) { this.msg(c.id, 'Games with figure sets: ' + this.games.filter(x => x.skinSets).map(x => x.id).join(', '), 'red'); return; }
@@ -346,7 +346,7 @@ export class Host {
     this.savedInvs = s.invs || {}; this.world.nextUid = Math.max(this.world.nextUid, maxU + 1);
     if (s.mapVersion !== window.MAP_VERSION) { for (const g of this.games) if (g.loadState && g.keepOnMapChange && s.games && s.games[g.id]) { try { g.loadState(this, s.games[g.id]); } catch (e) { } } return 'partial'; }
     this.savedPos = s.pos || {};
-    this.world.tiles = new Map(s.tiles); this.world.nextUid = Math.max(this.world.nextUid, s.nextUid || 0); Object.assign(this.world.settings, s.settings || {});
+    this.world.tiles = new Map(s.tiles); this.world.nextUid = Math.max(this.world.nextUid, s.nextUid || 0); Object.assign(this.world.settings, s.settings || {}); if (!this.world.settings.stepMsSet) this.world.settings.stepMs = STEP_MS; // old saves must not slow everybody down
     for (const g of this.games) if (g.loadState && s.games && s.games[g.id]) { try { g.loadState(this, s.games[g.id]); } catch (e) { console.error(e); } }
     return true;
   }

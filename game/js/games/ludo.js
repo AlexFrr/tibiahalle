@@ -23,7 +23,7 @@ export const SKINS = [{ id: 'hd', name: 'Classic pawns', ids: () => ({ r: 100001
 const game = {
   id: 'ludo', name: 'Ludo', aliases: ['mensch', 'maedn'], area: SRC.AREA, spawn: SRC.SPAWN,
   help: '/ludo auto on|off, /ludo color <red|blue|green|yellow>, /ludo bot <color> (computer player), /ludo rules',
-  rolls: new Map(), owners: {}, busy: false, actions: {},
+  rolls: new Map(), owners: {}, busy: false, actions: {}, remoteUse: true,
   setup(host) {
     const d = (host.layout.ludo || {}).d || [0, 0];
     RING = SRC.RING.map(p => shiftPt(p, d)); CENTER = shiftPt(SRC.CENTER, d);
@@ -42,7 +42,7 @@ const game = {
     lever(host, ...shiftPt(SRC.LEVER_RESET, d), 'ludo', 'reset', 'Reset Ludo');
     this.actions.reset = stdReset(this);
   },
-  onReset(host) { this.rolls.clear(); for (const c of COL) if (!this.isBot(c)) delete this.owners[c]; this.busy = false; this.turn = null; if (this.hasBots()) host.later(800, () => this.nextTurn(host, true)); },
+  onReset(host) { this.rolls.clear(); for (const c of COL) if (!this.isBot(c)) delete this.owners[c]; this.busy = false; this.turn = null; this.sync(host); if (this.turnMode()) host.later(800, () => this.nextTurn(host, true)); },
   // ---- bots (NPC players) ----
   isBot(col) { return typeof this.owners[col] === 'string' && this.owners[col].startsWith('bot'); },
   hasBots() { return COL.some(c => this.isBot(c)); },
@@ -52,16 +52,36 @@ const game = {
     else if (this.isBot(col)) delete this.owners[col];
     host.emit({ t: 'setting', k: 'ludoBots', v: COL.filter(c => this.isBot(c)) });
     host.msgAll('Ludo: ' + COLNAME[col] + ' is ' + (on ? 'now played by a bot.' : 'no longer a bot.'), 'green');
-    if (this.hasBots() && !this.turn) this.nextTurn(host, true); if (!this.hasBots()) this.turn = null;
+    if (this.turnMode()) { if (!this.turn || !this.owners[this.turn]) this.nextTurn(host, true); else this.sync(host); } else { this.turn = null; this.sync(host); }
     return null;
   },
   active() { return COL.filter(c => this.owners[c]); },
+  turnMode() { const a = this.active(); return a.length > 0 && (this.hasBots() || a.length >= 2); },
+  // seats + turn for the side panel / games window
+  sync(host) { const seats = {}; for (const c of COL) { const o = this.owners[c]; seats[c] = !o ? null : this.isBot(c) ? 'Bot' : ((host.world.creatures.get(o) || {}).name || '?'); } host.emit({ t: 'setting', k: 'ludoSeats', v: { seats, turn: this.turn || null } }); },
+  // pulsing sparkles on the house of whoever's turn it is (while a person has to act)
+  highlight(host) {
+    clearTimeout(this._hl); const col = this.turn; if (!col) return;
+    const tick = () => { if (this.turn !== col) return; const e = { r: 14, b: 13, g: 15, y: 8 }[col] || 8; for (const [x, y] of HOUSE[col]) host.effect(x, y, e); host.effect(...this.cellOf(col, 0), e); this._hl = host.later(2200, tick); };
+    tick();
+  },
+  seat(host, col, pid, by) { // pid: player id, 'bot' or null
+    const old = this.owners[col];
+    if (pid === 'bot') return this.setBot(host, col, true);
+    if (this.isBot(col)) delete this.owners[col];
+    if (pid === null) { delete this.owners[col]; host.msgAll('Ludo: ' + COLNAME[col] + ' is free now.', 'green'); }
+    else { for (const k of COL) if (this.owners[k] === pid) delete this.owners[k]; this.owners[col] = pid; const p = host.world.creatures.get(pid); host.msgAll('Ludo: ' + (p ? p.name : '?') + ' plays ' + COLNAME[col] + '.', 'green'); }
+    if (this.turnMode()) { if (!this.turn || !this.owners[this.turn]) this.nextTurn(host, true); else this.sync(host); } else { this.turn = null; this.sync(host); }
+    return null;
+  },
   nextTurn(host, keep) {
-    const act = this.active(); if (!this.hasBots() || !act.length) { this.turn = null; return; }
+    const act = this.active(); if (!this.turnMode()) { this.turn = null; this.sync(host); return; }
     if (!keep || !act.includes(this.turn)) { const i = act.indexOf(this.turn); this.turn = act[(i + 1) % act.length]; }
     const who = this.isBot(this.turn) ? this.botC(this.turn).name : ((host.world.creatures.get(this.owners[this.turn]) || {}).name || '?');
     host.sayAt(CENTER[0], CENTER[1] - 1, COLNAME[this.turn] + "'s turn (" + who + ')', 'orange');
+    this.sync(host); this.highlight(host);
     if (this.isBot(this.turn)) host.later(1100, () => this.botPlay(host, this.turn));
+    else { const pid = this.owners[this.turn]; host.msg(pid, 'Ludo: your turn (' + COLNAME[this.turn] + ') – right-click the die!', 'green'); }
   },
   turnDone(host, col, six) { if (!this.turn) return; if (six) { if (this.isBot(col)) host.later(900, () => this.botPlay(host, col)); return; } host.later(500, () => this.nextTurn(host)); },
   botPlay(host, col) {
@@ -74,7 +94,7 @@ const game = {
     opts.sort((a, b) => score(b) - score(a));
     host.later(900, () => this.autoMove(host, c, opts[0].item));
   },
-  onLeave(host, pid) { for (const c of COL) if (this.owners[c] === pid) delete this.owners[c]; this.rolls.delete(pid); if (this.turn && !this.owners[this.turn]) this.nextTurn(host); },
+  onLeave(host, pid) { let ch = false; for (const c of COL) if (this.owners[c] === pid) { delete this.owners[c]; ch = true; } this.rolls.delete(pid); if (this.turn && !this.owners[this.turn]) this.nextTurn(host); else if (ch) { if (!this.turnMode()) this.turn = null; this.sync(host); } },
   applySkin(host, skinId, silent) {
     const sk = SKINS.find(s => s.id === skinId); if (!sk) return false;
     const map = sk.ids(host.games._ids);
@@ -107,7 +127,7 @@ const game = {
   roll(host, c, dieItem, bot) {
     if (this.turn && !bot) {
       let col = this.myColor(c.id);
-      if (!col) { col = COL.find(k => !this.owners[k]); if (!col) { host.msg(c.id, 'All colors are taken.'); return; } this.owners[col] = c.id; host.msgAll(c.name + ' plays ' + COLNAME[col] + '.', 'green'); if (!this.turn || this.isBot(this.turn)) { } }
+      if (!col) { col = COL.find(k => !this.owners[k]); if (!col) { host.msg(c.id, 'All colors are taken.'); return; } this.owners[col] = c.id; host.msgAll(c.name + ' plays ' + COLNAME[col] + '.', 'green'); this.sync(host); }
       if (this.turn !== col) { host.msg(c.id, "It is " + COLNAME[this.turn] + "'s turn."); return; }
       if (this.rolls.has(c.id)) { host.msg(c.id, 'You already rolled – move a piece.'); return; }
     }
@@ -136,7 +156,7 @@ const game = {
     if (owner && owner !== c.id) { const o = host.world.creatures.get(owner); host.msg(c.id, COLNAME[col] + ' belongs to ' + (o ? o.name : 'someone else') + '.', 'red'); return; }
     const p = this.progress(col, f.x, f.y); const t = this.target(host, col, p, r.v);
     if (t.err) { host.msg(c.id, t.err); return; }
-    if (!owner) { for (const k of COL) if (this.owners[k] === c.id) delete this.owners[k]; this.owners[col] = c.id; host.msgAll(c.name + ' plays ' + COLNAME[col] + '.', 'green'); }
+    if (!owner) { for (const k of COL) if (this.owners[k] === c.id) delete this.owners[k]; this.owners[col] = c.id; host.msgAll(c.name + ' plays ' + COLNAME[col] + '.', 'green'); if (this.turnMode() && !this.turn) this.turn = col; this.sync(host); }
     this.rolls.delete(c.id); this.busy = true;
     const path = []; if (p === -1) path.push(this.cellOf(col, 0)); else for (let q = p + 1; q <= t.p; q++) path.push(this.cellOf(col, q));
     let i = 0;
@@ -168,7 +188,17 @@ const game = {
     ludo(host, c, args) {
       const sub = (args[0] || '').toLowerCase();
       if (sub === 'auto') { const v = (args[1] || '').toLowerCase(); const on = ['an', 'on'].includes(v) ? true : ['aus', 'off'].includes(v) ? false : !host.world.settings.ludoAuto; host.emit({ t: 'setting', k: 'ludoAuto', v: on }); host.msgAll('Ludo auto-move: ' + (on ? 'ON' : 'OFF'), 'green'); return; }
-      if (sub === 'farbe' || sub === 'color') { const col = COLWORD[(args[1] || '').toLowerCase()]; if (!col) { host.msg(c.id, '/ludo color red|blue|green|yellow', 'red'); return; } if (game.owners[col] && game.owners[col] !== c.id) { host.msg(c.id, COLNAME[col] + ' is already taken.', 'red'); return; } for (const k of COL) if (game.owners[k] === c.id) delete game.owners[k]; game.owners[col] = c.id; host.msgAll(c.name + ' plays ' + COLNAME[col] + '.', 'green'); return; }
+      if (sub === 'farbe' || sub === 'color') { const col = COLWORD[(args[1] || '').toLowerCase()]; if (!col) { host.msg(c.id, '/ludo color red|blue|green|yellow', 'red'); return; } if (game.owners[col] && game.owners[col] !== c.id) { host.msg(c.id, COLNAME[col] + ' is already taken.', 'red'); return; } for (const k of COL) if (game.owners[k] === c.id) delete game.owners[k]; game.seat(host, col, c.id); return; }
+      if (sub === 'seat') { // /ludo seat <color> <me|bot|free|playername>
+        const col = COLWORD[(args[1] || '').toLowerCase()]; if (!col) { host.msg(c.id, '/ludo seat red|blue|green|yellow me|bot|free|<player>', 'red'); return; }
+        const who = args.slice(2).join(' ').trim().toLowerCase() || 'me';
+        if (who === 'me') { const o = game.owners[col]; if (o && o !== c.id && !game.isBot(col) && !c.admin) { host.msg(c.id, COLNAME[col] + ' is already taken.', 'red'); return; } game.seat(host, col, c.id); return; }
+        if (who === 'bot') { if (game.owners[col] && !game.isBot(col)) { if (game.owners[col] !== c.id && !c.admin) { host.msg(c.id, 'Only the player or an admin can do that.', 'red'); return; } delete game.owners[col]; } const e = game.seat(host, col, 'bot'); if (e) host.msg(c.id, e, 'red'); return; }
+        if (who === 'free') { if (game.owners[col] && !game.isBot(col) && game.owners[col] !== c.id && !c.admin) { host.msg(c.id, 'Only the player or an admin can do that.', 'red'); return; } game.seat(host, col, null); return; }
+        if (!c.admin) { host.msg(c.id, 'Only admins can seat other players.', 'red'); return; }
+        const t = host.findPlayer(who); if (!t) { host.msg(c.id, 'Player not found.', 'red'); return; } game.seat(host, col, t.id); return;
+      }
+      if (sub === 'skip') { if (!game.turn) return; const o = game.owners[game.turn]; if (o !== c.id && !c.admin) { host.msg(c.id, 'Only the player whose turn it is or an admin can skip.', 'red'); return; } host.msgAll('Ludo: ' + COLNAME[game.turn] + ' was skipped.', 'orange'); game.rolls.delete(o); game.nextTurn(host); return; }
       if (sub === 'bot' || sub === 'bots') { const col = COLWORD[(args[1] || '').toLowerCase()]; if (!col) { host.msg(c.id, '/ludo bot red|blue|green|yellow (toggles a computer player)', 'red'); return; } const e = game.setBot(host, col, !game.isBot(col)); if (e) host.msg(c.id, e, 'red'); return; }
       if (sub === 'single') { const on = !host.world.settings.ludoAutoSingle; host.emit({ t: 'setting', k: 'ludoAutoSingle', v: on }); host.msgAll('Ludo: auto-move the only possible piece: ' + (on ? 'ON' : 'OFF'), 'green'); return; }
       host.msg(c.id, 'Ludo: right-click the die = roll, right-click your piece = move automatically. A 6 gets you out and lets you roll again, kick opponents out, hit the goal exactly. ' + game.help, 'blue');

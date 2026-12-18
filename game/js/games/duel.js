@@ -189,4 +189,54 @@ hangman.onAction = function (host, c, m) {
   return hmAction(host, c, m);
 };
 
-export default [duel, hangman];
+// =================== ROCK PAPER SCISSORS ===================
+const RPS = { rock: { icon: '✊', name: 'Rock', beats: 'scissors' }, paper: { icon: '✋', name: 'Paper', beats: 'rock' }, scissors: { icon: '✌️', name: 'Scissors', beats: 'paper' } };
+const RPS_WIN = 3;
+export const rps = cardTable({
+  id: 'rps', name: 'Rock Paper Scissors', aliases: ['rockpaperscissors', 'schnickschnackschnuck', 'ssp'], help: 'Rock Paper Scissors: 2 players (or you vs. a bot). Both pick secretly, then it is revealed. Rock beats scissors, scissors beat paper, paper beats rock. First to 3 wins!',
+  emptyPile: 100660, deckItem: 100660, pileItem: () => 100660, min: 2, max: 2,
+  turnOf(g) { const st = g.st; return st.order.find(p => !st.pick[p]) ?? null; },
+  start(host, g, c) { const [a, b] = g.seats; g.st = { running: true, order: [a, b], pts: { [a]: 0, [b]: 0 }, pick: {}, round: 1, log: [], hist: [] }; g.log(g.pname(host, a) + ' vs. ' + g.pname(host, b) + ' – first to ' + RPS_WIN + '!'); },
+  action(host, g, c, m) {
+    const st = g.st; if (m.a !== 'pick' || !RPS[m.pick]) return; if (st.pick[c.id]) { host.msg(c.id, 'You already chose.'); return; }
+    st.pick[c.id] = m.pick; if (st.order.every(p => st.pick[p])) rps.resolve(host, g);
+  },
+  resolve(host, g) {
+    const st = g.st; const [a, b] = st.order; const pa = st.pick[a], pb = st.pick[b]; const nm = p => g.pname(host, p);
+    const w = pa === pb ? null : RPS[pa].beats === pb ? a : b; if (w !== null) st.pts[w]++;
+    const [tx, ty] = [g.table[0] + 1, g.table[1] + 1];
+    host.sayAt(tx, ty, nm(a) + ': ' + RPS[pa].name + '  vs.  ' + nm(b) + ': ' + RPS[pb].name, 'orange');
+    host.later(500, () => host.sayAt(tx, ty + 1, w === null ? 'Draw!' : nm(w) + ' gets the point!', w === null ? 'white' : 'green'));
+    g.log('Round ' + st.round + ': ' + RPS[pa].icon + ' ' + nm(a) + ' – ' + nm(b) + ' ' + RPS[pb].icon + ' → ' + (w === null ? 'draw' : nm(w)));
+    st.last = { [a]: pa, [b]: pb, w }; st.pick = {}; st.round++;
+    if (w !== null && st.pts[w] >= RPS_WIN) { st.running = false; st.note = nm(w) + ' wins ' + st.pts[w] + ':' + st.pts[w === a ? b : a] + '!'; host.later(900, () => { host.msgAll('Rock Paper Scissors: ' + st.note, 'green'); const cc = w >= 0 && host.world.creatures.get(w); if (cc) host.effect(cc.x, cc.y, 30); }); }
+  },
+  botMove(host, g, c) {
+    const st = g.st; const foe = st.order.find(p => p !== c.id); const prev = st.last && st.last[foe]; const keys = Object.keys(RPS);
+    // a little "psychology": people often repeat a winning move – counter it sometimes
+    let k = keys[rnd(0, 2)]; if (prev && st.last.w === foe && Math.random() < 0.4) k = keys.find(x => RPS[x].beats === prev);
+    rps.action(host, g, c, { a: 'pick', pick: k });
+  },
+  onPlayerLeft(host, g, pid) { g.st.running = false; g.st.note = g.pname(host, pid) + ' left – game over.'; },
+  view(host, g, pid) {
+    const st = g.st; if (!st) return {};
+    return { note: st.running ? 'Round ' + st.round + ' – first to ' + RPS_WIN : st.note, ps: st.order.map(p => ({ id: p, name: g.pname(host, p), pts: st.pts[p], picked: !!st.pick[p], last: st.last ? st.last[p] : null })), myPick: st.pick[pid] || null, lastW: st.last ? st.last.w : undefined, round: st.round };
+  },
+  render(area, op, api) {
+    if (!op.ps) return;
+    const row = mkEl('duelrow');
+    for (const f of op.ps) {
+      const d = mkEl('duelf rpsf' + (f.id === op.me ? ' mine' : '') + (op.lastW === f.id ? ' won' : ''));
+      d.innerHTML = `<b>${esc(f.name)}</b> <span class="rpspts">${f.pts}</span>${f.picked && op.running ? ' <span class="hint">(ready)</span>' : ''}<div class="rpsbig">${f.last ? RPS[f.last].icon : '❔'}</div>`;
+      row.appendChild(d);
+    }
+    area.appendChild(row);
+    if (op.running && op.player) {
+      const sp = mkEl('rpsbtns');
+      for (const [k, S] of Object.entries(RPS)) { const b = document.createElement('button'); b.className = 'rpsbtn' + (op.myPick === k ? ' sel' : ''); b.innerHTML = `<span>${S.icon}</span><br>${S.name}`; b.disabled = !!op.myPick; b.onclick = () => api.send({ r: 'game', g: 'rps', a: 'pick', pick: k }); sp.appendChild(b); }
+      area.appendChild(sp);
+      area.appendChild(mkEl('hint', op.myPick ? 'Waiting for your opponent…' : 'Choose! Rock beats scissors, scissors beat paper, paper beats rock.'));
+    }
+  },
+});
+export default [duel, hangman, rps];

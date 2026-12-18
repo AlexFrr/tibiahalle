@@ -201,12 +201,10 @@ function renderGames() {
   lr.innerHTML = `<label class="hint"><input type="checkbox" id="ludoAuto" ${st.ludoAuto ? 'checked' : ''}> Ludo: auto-move</label>`;
   el.appendChild(lr);
   $('ludoAuto').onchange = e => { client.send({ r: 'say', text: '/ludo auto ' + (e.target.checked ? 'on' : 'off') }); e.target.blur(); };
-  const lb = document.createElement('div'); lb.className = 'hint'; lb.textContent = 'Ludo bots: ';
-  for (const [c, n, col] of [['red', 'R', '#e02424'], ['blue', 'B', '#1f6fe0'], ['green', 'G', '#1fae3a'], ['yellow', 'Y', '#d8b01a']]) { const b = document.createElement('button'); b.textContent = n; b.title = 'Toggle a computer player for ' + c; const on = (st.ludoBots || []).includes(c[0]); b.style.background = on ? col : ''; b.style.color = on ? '#fff' : ''; b.onclick = () => client.send({ r: 'say', text: '/ludo bot ' + c }); lb.appendChild(b); }
-  el.appendChild(lb);
+  el.appendChild(ludoSeatsBox());
 }
 // ---- games menu (grid with pictures) ----
-const GAME_EMOJI = { battleship: '🚢', hangman: '🪢', quiz: '❓', maze: '🌀', race: '🏁', prophunt: '👻', tag: '🏃', duel: '⚔️', poker: '🃏' };
+const GAME_EMOJI = { rps: '✊', battleship: '🚢', hangman: '🪢', quiz: '❓', maze: '🌀', race: '🏁', prophunt: '👻', tag: '🏃', duel: '⚔️', poker: '🃏' };
 function gameIconId(id) {
   const m = { ludo: ids.ludo_r, schach: chessId('marble', true, 5), reversi: ids.reversi_a, muehle: CUSTOM.mill_white, ttt: CUSTOM.ttt_x, c4: CUSTOM.c4_red, '4gewinnt': CUSTOM.c4_red,
     dame: CUSTOM.dame_rk, gomoku: ids.pearl_b, memory: CUSTOM.mem_back, mines: CUSTOM.mine_bomb, bomber: CUSTOM.bomb, fussball: ids.football, uno: CUSTOM.uno_deck,
@@ -262,6 +260,31 @@ function setupBigMap() {
     addEventListener('mousemove', mv); addEventListener('mouseup', up); e.preventDefault(); });
   const sizes = [124, 184, 260]; const applySize = () => { const i = store.get('mmSize') || 0; $('minimap').height = sizes[i % 3]; }; applySize();
   $('mmSize').onclick = () => { store.set('mmSize', ((store.get('mmSize') || 0) + 1) % 3); applySize(); };
+}
+function setupTurnBanner() {
+  const b = document.createElement('div'); b.id = 'turnBanner'; b.className = 'hidden'; $('left').appendChild(b);
+  setInterval(() => { const L = client.world.settings.ludoSeats; const me = client.my; const R = layout.ludo && layout.ludo.room;
+    const near = me && R && me.x >= R[0] - 2 && me.x <= R[2] + 2 && me.y >= R[1] - 2 && me.y <= R[3] + 2;
+    if (!L || !L.turn || !near) { b.classList.add('hidden'); return; }
+    const name = { r: 'Red', b: 'Blue', g: 'Green', y: 'Yellow' }[L.turn], col = { r: '#e02424', b: '#1f6fe0', g: '#1fae3a', y: '#d8b01a' }[L.turn]; const who = L.seats[L.turn];
+    const mine = me && who === me.name; b.textContent = mine ? 'YOUR TURN – ' + name + ' (right-click the die)' : name + "'s turn – " + (who || '?');
+    b.style.setProperty('--c', col); b.classList.toggle('mine', mine); b.classList.remove('hidden'); }, 300);
+}
+function ludoSeatsBox() {
+  const st = client.world.settings; const L = st.ludoSeats || { seats: {}, turn: null }; const me = client.my; const myName = me ? me.name : '';
+  const box = document.createElement('div'); box.className = 'ludoseats'; const h = document.createElement('div'); h.className = 'hint'; h.textContent = 'Ludo players' + (L.turn ? '' : ' (no turns – anyone may play)'); box.appendChild(h);
+  for (const [c, word, col] of [['r', 'red', '#e02424'], ['b', 'blue', '#1f6fe0'], ['g', 'green', '#1fae3a'], ['y', 'yellow', '#d8b01a']]) {
+    const who = L.seats[c]; const row = document.createElement('div'); row.className = 'lseat' + (L.turn === c ? ' turn' : ''); row.style.setProperty('--c', col);
+    const n = document.createElement('span'); n.className = 'lsname'; n.textContent = (L.turn === c ? '▶ ' : '') + word[0].toUpperCase() + word.slice(1) + ': ' + (who || 'free'); row.appendChild(n);
+    const btn = (t, tip, cmd) => { const b = document.createElement('button'); b.textContent = t; b.title = tip; b.onclick = () => client.send({ r: 'say', text: '/ludo seat ' + word + ' ' + cmd }); row.appendChild(b); };
+    if (who !== myName) btn('Me', 'Play this color yourself', 'me');
+    if (who !== 'Bot') btn('Bot', 'Let the computer play this color', 'bot');
+    if (who) btn('×', 'Make this color free (nobody plays it)', 'free');
+    if (amAdmin()) { const sel = document.createElement('select'); sel.title = 'Seat another player on this color'; sel.innerHTML = '<option value="">…</option>' + [...client.world.creatures.values()].filter(p => p.name && !(p.outfit && p.outfit.item) && p.name !== myName).map(p => `<option>${p.name.replace(/[<>&"]/g, '')}</option>`).join(''); sel.onchange = () => { if (sel.value) client.send({ r: 'say', text: '/ludo seat ' + word + ' ' + sel.value }); }; if (sel.options.length > 1) row.appendChild(sel); }
+    box.appendChild(row);
+  }
+  if (L.turn) { const sk = document.createElement('button'); sk.textContent = 'Skip turn'; sk.title = 'Skip the current player (only that player or an admin)'; sk.onclick = () => client.send({ r: 'say', text: '/ludo skip' }); box.appendChild(sk); }
+  return box;
 }
 function openGameWindow(g) {
   if (g.window === 'table') { client.send({ r: 'game', g: g.id, a: 'view' }); return; }
@@ -371,7 +394,7 @@ function enterGame(sendFn) {
   allGamesList = allGames(); gamesMeta = allGamesList.map(g => ({ id: g.id, name: g.name, help: g.help, reset: !g.noReset, window: g.isCards ? 'table' : g.mapWindow ? 'map' : null }));
   client.onTileChange(() => { if (mapWin) { clearTimeout(window._mwT); window._mwT = setTimeout(drawMapWindow, 30); } });
   modern.request = (kind, id) => client.send({ r: 'asset', kind, id });
-  minimap = new Minimap($('minimap'), client); setInterval(() => minimap.draw(), 100); setupBigMap(); setupMinimapIcons();
+  minimap = new Minimap($('minimap'), client); setInterval(() => minimap.draw(), 100); setupBigMap(); setupMinimapIcons(); setupTurnBanner();
   $('btnGamesMenu').onclick = openGamesMenu; $('gmClose').onclick = () => $('gamesMenu').classList.add('hidden'); $('gmSearch').oninput = renderGamesMenu; $('gmSearch').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') $('gamesMenu').classList.add('hidden'); });
   $('gamesMenu').addEventListener('mousedown', e => { if (e.target.id === 'gamesMenu') $('gamesMenu').classList.add('hidden'); });
   $('gamesListToggle').checked = !!store.get('gamesList'); $('gamesListToggle').onchange = e => { store.set('gamesList', e.target.checked); renderGames(); e.target.blur(); };

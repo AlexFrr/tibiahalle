@@ -65,7 +65,7 @@ export function joinPeer(code) {
   return new Promise((resolve, reject) => {
     if (!window.Peer) { reject(new Error('PeerJS not loaded')); return; }
     const peer = new window.Peer({ config: ICE, debug: 0 });
-    const timer = setTimeout(() => { reject(new Error('Timeout – room not reachable')); try { peer.destroy(); } catch (e) { } }, 20000);
+    const timer = setTimeout(() => { reject(new Error('Room found, but no direct connection possible (strict router/NAT). Workaround: host ticks "Also reachable via IP", both use e.g. Radmin VPN, then enter the host IP here.')); try { peer.destroy(); } catch (e) { } }, 20000);
     peer.on('error', e => { clearTimeout(timer); reject(new Error(e.type === 'peer-unavailable' ? 'Room ' + code + ' not found (is the host online?)' : 'Connection error: ' + e.type)); });
     peer.on('open', () => {
       const dc = peer.connect(PREFIX + code.toUpperCase().trim(), { reliable: true });

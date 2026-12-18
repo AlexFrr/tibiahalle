@@ -37,6 +37,7 @@ function parseAppearance(raw) {
   return a;
 }
 
+const RECOLOR = { 990001: ['yellow', 'hue-rotate(55deg) saturate(1.6) brightness(1.25)'], 990002: ['green', 'hue-rotate(120deg) saturate(1.2)'], 990003: ['blue', 'hue-rotate(225deg) saturate(1.3) brightness(1.1)'] };
 export class Modern {
   constructor() { this.local = false; this.raw = { item: new Map(), outfit: new Map() }; this.parsed = new Map(); this.sheets = []; this.sheetCache = new Map(); this.sprites = new Map(); this.packs = new Map(); this.waiting = new Set(); this.missing = new Set(); this.request = null; this.onLoaded = null; }
   static defaultDir() { try { const p = window.require('path'); const base = (window.require('process').env.LOCALAPPDATA) || ''; return p.join(base, 'Tibia', 'packages', 'Tibia', 'assets'); } catch (e) { return null; } }
@@ -59,6 +60,9 @@ export class Modern {
   has(kind, id) { return this.packs.has(kind + id) || (this.local && this.raw[kind].has(id)); }
   appearance(kind, id) {
     const key = kind + id; if (this.parsed.has(key)) return this.parsed.get(key);
+    if (kind === 'item' && RECOLOR[id]) { // coloured demon carpets: always built from the red one (never from an old/foreign pack)
+      const b = this.appearance('item', 37363); if (!b) return null;
+      const a = { ...b, id, name: RECOLOR[id][0] + ' demon carpet', groups: b.groups.map(g => ({ ...g, spr: [99000000 + (id - 990000)] })) }; this.parsed.set(key, a); return a; }
     let a = null;
     const p = this.packs.get(key);
     if (p && p.lazy) { p.lazy = false; p.loading = (p.atlas ? this.addAtlas(p.atlas, p.cells || {}) : this.addSprites(p.sprites)).then(() => { p.loading = null; this.parsed.delete(key); if (this.onLoaded) this.onLoaded(kind, id); }); return null; }
@@ -82,6 +86,8 @@ export class Modern {
   }
   // canvas of one sprite (32..64 px), with ._img ImageData; null if not (yet) available
   sprite(sid) {
+    if (sid > 99000000 && sid < 99000004) { const k = '_rc' + sid; if (this[k]) return this[k]; const base = this.sprite(230396); if (!base) return null;
+      const c = document.createElement('canvas'); c.width = base.width; c.height = base.height; const x = c.getContext('2d'); x.filter = RECOLOR[990000 + sid - 99000000][1]; x.drawImage(base, 0, 0); this[k] = c; return c; }
     let c = this.sprites.get(sid); if (c !== undefined) return c;
     if (!this.local) return null;
     const s = this.sheetOf(sid); if (!s) { this.sprites.set(sid, null); return null; }
