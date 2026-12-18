@@ -17,12 +17,12 @@ async function checkUpdate(status) {
   try {
     const cur = readVer(gameDir());
     status('Suche nach Updates…');
-    const r = await fetchT(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/game/version.json?t=${Date.now()}`, 6000);
+    const r = await fetchT((process.env.TH_RAW || `https://raw.githubusercontent.com/${REPO}/${BRANCH}`) + `/game/version.json?t=${Date.now()}`, 6000);
     if (!r.ok) return 'Kein Update-Server erreichbar (' + r.status + ')';
     const remote = (await r.json()).version || 0;
     if (remote <= cur) return null;
     status(`Lade Update v${remote}…`);
-    const z = await fetchT(`https://codeload.github.com/${REPO}/zip/refs/heads/${BRANCH}`, 120000);
+    const z = await fetchT(process.env.TH_ZIP || `https://codeload.github.com/${REPO}/zip/refs/heads/${BRANCH}`, 120000);
     if (!z.ok) return 'Update-Download fehlgeschlagen (' + z.status + ')';
     const buf = Buffer.from(await z.arrayBuffer());
     const AdmZip = require('adm-zip'); const zip = new AdmZip(buf);
