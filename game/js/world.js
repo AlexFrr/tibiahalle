@@ -30,7 +30,7 @@ export class World {
   // --- Abfragen ---
   attr(id) { return this.things.attr(id); }
   hasGround(t) { return t && t.some(i => this.attr(i.id).ground); }
-  blocksWalk(t) { return !t || !this.hasGround(t) || t.some(i => i.block || this.attr(i.id).notWalkable); }
+  blocksWalk(t) { return !t || !this.hasGround(t) || t.some(i => i.block || (!i.ad && this.attr(i.id).notWalkable)); } // i.ad = door that opens by itself
   creatureAt(x, y, exceptId) { for (const c of this.creatures.values()) if (c.x === x && c.y === y && c.id !== exceptId) return c; return null; }
   walkable(x, y, exceptId) { return !this.blocksWalk(this.tile(x, y)) && !this.creatureAt(x, y, exceptId); }
   isMovable(id) { const a = this.attr(id); return !(a.ground || a.groundBorder || a.onBottom || a.onTop || a.notMoveable); }

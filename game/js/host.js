@@ -87,6 +87,16 @@ export class Host {
   addItem(x, y, id, extra = {}) { const item = { u: this.newUid(), id, ...extra }; this.emit({ t: 'add', x, y, item }); return item; }
   moveItem(uid, x, y) { const f = this.world.findItem(uid); if (!f) return false; this.emit({ t: 'mv', u: uid, fx: f.x, fy: f.y, x, y }); return true; }
   removeItem(uid) { const f = this.world.findItem(uid); if (f) this.emit({ t: 'rm', x: f.x, y: f.y, u: uid }); }
+  // doors on the map open when somebody walks in and close again when nobody stands there
+  autoDoor(x, y) {
+    const t = this.world.tile(x, y); if (!t) return; const doors = this.extra.doors || {};
+    for (const it of t) if (it.ad && this.world.attr(it.id).notWalkable && doors[it.id]) { this.transform(it.u, doors[it.id]); this._openDoors = this._openDoors || new Map(); this._openDoors.set(it.u, { x, y, t: performance.now() }); }
+    if (this._openDoors && !this._doorTimer) this._doorTimer = setInterval(() => {
+      const now = performance.now();
+      for (const [u, e] of [...this._openDoors]) { if (now - e.t < 1500 || this.world.creatureAt(e.x, e.y)) { if (this.world.creatureAt(e.x, e.y)) e.t = now; continue; }
+        const f = this.world.findItem(u); this._openDoors.delete(u); if (!f || !doors[f.item.id]) continue; if (this.world.tile(e.x, e.y).some(i => i !== f.item && this.world.canMove(i))) continue; this.transform(u, doors[f.item.id]); }
+    }, 500);
+  }
   transform(uid, id, tag) { const f = this.world.findItem(uid); if (f) this.emit({ t: 'tf', x: f.x, y: f.y, u: uid, id, tag }); }
   giveItem(pid, id, n = 1) {
     const inv = this.invs.get(pid); const c = this.world.creatures.get(pid); if (!c) return false; const bp = inv && inv.slots.back; const st = this.world.attr(id).stackable;
@@ -215,6 +225,7 @@ export class Host {
         for (const g of this.games) if (g.onBump && g.onBump(this, c, nx, ny, d)) break;
         let veto = false; for (const g of this.games) if (g.canStep && g.canStep(this, c, nx, ny) === false) { veto = true; break; }
         if (veto || !this.world.walkable(nx, ny, pid)) { this.emit({ t: 'turn', id: pid, dir: lookDir(d) }); this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, dir: lookDir(d), seq: m.seq }, pid); return; }
+        this.autoDoor(nx, ny);
         const base = (this.world.settings.stepMs || STEP_MS) * (c.spd || 1); const dur = Math.round(d < 4 ? base : base * (this.world.settings.diagonalFactor || 1.5));
         c.nextMove = Math.max(now, c.nextMove || 0) + dur;
         this.emit({ t: 'step', id: pid, x: nx, y: ny, dir: lookDir(d), dur, seq: m.seq });
