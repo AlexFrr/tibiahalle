@@ -502,7 +502,7 @@ function liveUpdate(auto) {
   updateTarget = auto;
   if (window._updTimer) return; // one checker only
   const check = async () => { if (window._installing) return; const L = await latestRelease(); if (L && L.v > window.GAME_VERSION) autoInstall(L); };
-  setTimeout(check, 8000); window._updTimer = setInterval(check, 60000);
+  setTimeout(check, 8000); window._updTimer = setInterval(check, 180000); // GitHub API: max 60 requests per hour per IP
 }
 function showUpdateBanner(v) {
   let b = $('updBanner'); if (!b) { b = document.createElement('div'); b.id = 'updBanner'; document.body.appendChild(b); }
