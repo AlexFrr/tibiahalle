@@ -1,0 +1,10 @@
+{
+  "name": "tibiahalle",
+  "productName": "TibiaHalle",
+  "version": "1.0.0",
+  "description": "Tibia Spielehalle",
+  "main": "bootstrap.js",
+  "author": "Alex",
+  "license": "UNLICENSED",
+  "dependencies": { "adm-zip": "^0.5.16", "ws": "^8.18.0" }
+}

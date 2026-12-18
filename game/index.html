@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Tibia Spielehalle</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="vendor/peerjs.min.js"></script>
+</head>
+<body>
+<div id="loading">Lade Tibia-Daten…</div>
+
+<!-- Startbildschirm -->
+<div id="start" class="hidden">
+  <div class="panel startpanel">
+    <h1>Tibia Spielehalle</h1>
+    <div class="row">
+      <div class="col">
+        <label>Name <input id="sName" maxlength="20" placeholder="Dein Name"></label>
+        <div class="outfitbox">
+          <canvas id="sPreview" width="128" height="128"></canvas>
+          <div class="ofctrl">
+            <div class="ofname"><button id="ofPrev">◀</button> <span id="ofName"></span> <button id="ofNext">▶</button></div>
+            <div><label><input type="radio" name="sex" value="m" checked> Männlich</label> <label><input type="radio" name="sex" value="f"> Weiblich</label></div>
+            <div><label><input type="checkbox" id="ad1"> Addon 1</label> <label><input type="checkbox" id="ad2"> Addon 2</label></div>
+            <div class="parts"><button data-p="head" class="sel">Kopf</button><button data-p="body">Körper</button><button data-p="legs">Beine</button><button data-p="feet">Füße</button></div>
+            <div id="palette"></div>
+          </div>
+        </div>
+      </div>
+      <div class="col conn">
+        <h3>Spiel starten (Host)</h3>
+        <p class="hint">Du bist der Host. Deine Freunde kommen mit dem <b>Raumcode</b> rein, eine IP brauchen sie nicht.</p>
+        <label><input type="checkbox" id="optWS" checked> Zusätzlich per IP erreichbar (Port <input id="optPort" value="7272" size="5">)</label>
+        <button id="btnHost" class="big">Raum erstellen</button>
+        <h3>Beitreten</h3>
+        <input id="joinCode" placeholder="Raumcode (z. B. K7QX2M) oder IP (z. B. 192.168.0.5)">
+        <button id="btnJoin" class="big">Beitreten</button>
+        <div id="startErr" class="err"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Spiel -->
+<div id="game" class="hidden">
+  <div id="left">
+    <canvas id="view"></canvas>
+    <div id="chatwrap">
+      <div id="chatlog"></div>
+      <input id="chatin" placeholder="Enter zum Schreiben – /hilfe für Befehle" maxlength="255">
+    </div>
+  </div>
+  <div id="side">
+    <div class="box"><h4>Verbindung</h4><div id="connInfo"></div></div>
+    <div class="box"><h4>Spieler</h4><div id="players"></div></div>
+    <div class="box"><h4>Spiele</h4><div id="games"></div></div>
+    <div class="box" id="ludoBox"><h4>Ludo</h4>
+      <label><input type="checkbox" id="ludoAuto"> Automatisch ziehen nach Würfeln</label>
+      <label>Figuren: <select id="ludoSkin"></select></label>
+    </div>
+    <div class="box"><h4>Steuerung</h4><div class="help">
+      Laufen: Pfeiltasten / WASD (Diagonal Q E Y C), Linksklick auf Boden<br>
+      Item ziehen: Linke Maustaste halten &amp; ziehen (Shift = ganzer Stapel)<br>
+      Benutzen: Rechtsklick (Hebel, Würfel, Ludo-Figur, Reversi-Stein umdrehen)<br>
+      Ansehen: Shift + Linksklick · Drehen: Strg + Pfeil<br>
+      Chat: Enter · Befehle: /hilfe
+    </div><button id="btnOutfit">Outfit ändern</button></div>
+  </div>
+</div>
+
+<div id="outfitDlg" class="hidden"><div class="panel"><h3>Outfit ändern</h3><div id="outfitDlgBody"></div><button id="ofOk" class="big">Übernehmen</button> <button id="ofCancel">Abbrechen</button></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

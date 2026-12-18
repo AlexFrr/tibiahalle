@@ -1,0 +1,287 @@
+[
+{
+"name": "Citizen",
+"m": 128,
+"f": 136
+},
+{
+"name": "Hunter",
+"m": 129,
+"f": 137
+},
+{
+"name": "Mage",
+"m": 130,
+"f": 138
+},
+{
+"name": "Knight",
+"m": 131,
+"f": 139
+},
+{
+"name": "Nobleman",
+"m": 132,
+"f": null
+},
+{
+"name": "Summoner",
+"m": 133,
+"f": 141
+},
+{
+"name": "Warrior",
+"m": 134,
+"f": 142
+},
+{
+"name": "Barbarian",
+"m": 143,
+"f": 147
+},
+{
+"name": "Druid",
+"m": 144,
+"f": 148
+},
+{
+"name": "Wizard",
+"m": 145,
+"f": 149
+},
+{
+"name": "Oriental",
+"m": 146,
+"f": 150
+},
+{
+"name": "Pirate",
+"m": 151,
+"f": 155
+},
+{
+"name": "Assassin",
+"m": 152,
+"f": 156
+},
+{
+"name": "Beggar",
+"m": 153,
+"f": 157
+},
+{
+"name": "Shaman",
+"m": 154,
+"f": 158
+},
+{
+"name": "Norseman",
+"m": 251,
+"f": null
+},
+{
+"name": "Nightmare",
+"m": 268,
+"f": 269
+},
+{
+"name": "Jester",
+"m": 273,
+"f": 270
+},
+{
+"name": "Brotherhood",
+"m": 278,
+"f": 279
+},
+{
+"name": "Demon Hunter",
+"m": 289,
+"f": 288
+},
+{
+"name": "Yalaharian",
+"m": 325,
+"f": 324
+},
+{
+"name": "Newly Wed",
+"m": 328,
+"f": 329
+},
+{
+"name": "Warmaster",
+"m": 335,
+"f": 336
+},
+{
+"name": "Wayfarer",
+"m": 367,
+"f": 366
+},
+{
+"name": "Afflicted",
+"m": 430,
+"f": 431
+},
+{
+"name": "Elementalist",
+"m": 432,
+"f": 433
+},
+{
+"name": "Deepling",
+"m": 463,
+"f": 464
+},
+{
+"name": "Insectoid",
+"m": 465,
+"f": 466
+},
+{
+"name": "Entrepreneur",
+"m": 472,
+"f": 471
+},
+{
+"name": "Crystal Warlord",
+"m": 512,
+"f": 513
+},
+{
+"name": "Soil Guardian",
+"m": 516,
+"f": 514
+},
+{
+"name": "Demon Outfit",
+"m": 541,
+"f": 542
+},
+{
+"name": "Cave Explorer",
+"m": 574,
+"f": 575
+},
+{
+"name": "Dream Warden",
+"m": 577,
+"f": 578
+},
+{
+"name": "Glooth Engineer",
+"m": 610,
+"f": 618
+},
+{
+"name": "Jersey",
+"m": 619,
+"f": 620
+},
+{
+"name": "Champion",
+"m": 633,
+"f": 632
+},
+{
+"name": "Conjurer",
+"m": 634,
+"f": 635
+},
+{
+"name": "Beastmaster",
+"m": 637,
+"f": 636
+},
+{
+"name": "Chaos Acolyte",
+"m": 665,
+"f": 664
+},
+{
+"name": "Death Herald",
+"m": 667,
+"f": 666
+},
+{
+"name": "Ranger",
+"m": 684,
+"f": 683
+},
+{
+"name": "Ceremonial Garb",
+"m": 695,
+"f": 694
+},
+{
+"name": "Puppeteer",
+"m": 697,
+"f": 696
+},
+{
+"name": "Spirit Caller",
+"m": 699,
+"f": 698
+},
+{
+"name": "Evoker",
+"m": 725,
+"f": 724
+},
+{
+"name": "Seaweaver",
+"m": 733,
+"f": 732
+},
+{
+"name": "Recruiter",
+"m": 746,
+"f": 745
+},
+{
+"name": "Sea Dog",
+"m": 750,
+"f": 749
+},
+{
+"name": "Royal Pumpkin",
+"m": 760,
+"f": 759
+},
+{
+"name": "Rift Warrior",
+"m": 846,
+"f": 845
+},
+{
+"name": "Winter Warden",
+"m": 853,
+"f": 852
+},
+{
+"name": "Philosopher",
+"m": 873,
+"f": 874
+},
+{
+"name": "Arena Champion",
+"m": 884,
+"f": 885
+},
+{
+"name": "Lupine Warden",
+"m": 899,
+"f": 900
+},
+{
+"name": "Noblewoman",
+"m": null,
+"f": 140
+},
+{
+"name": "Norsewoman",
+"m": null,
+"f": 252
+}
+]
