@@ -4,6 +4,7 @@ import { Host, SLOTS, STEP_MS } from './host.js';
 import { Client } from './client.js';
 import { registerCustom, CUSTOM, frItem, chessId } from './custom.js';
 import { Panels } from './panels.js';
+import { rulesFor } from './rules.js';
 import { BitmapFont, loadImage } from './font.js';
 import { Minimap } from './minimap.js';
 import { Modern } from './modern/assets.js';
@@ -232,6 +233,12 @@ function gameIcon(id, size = 32) {
   if (iid) { try { const img = things.itemIcon(iid, 1); if (img) { cv = document.createElement('canvas'); cv.width = cv.height = size; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; const w = img.width || 32, h = img.height || 32; const sc = size / Math.max(w, h); x.drawImage(img, (size - w * sc) / 2, (size - h * sc) / 2, w * sc, h * sc); } } catch (e) { cv = null; } }
   const r = cv ? { cv } : { emoji: GAME_EMOJI[id] || '🎲' }; _iconCache.set(k, r); return r;
 }
+function showRules(id) {
+  if (!id) return;
+  const g = gamesMeta.find(x => x.id === id) || gamesMeta.find(x => x.name.toLowerCase().startsWith(String(id).toLowerCase())); if (!g) { ui.chat('Unknown game. Type /games to see all.', '#ff4040'); return; }
+  $('rulesTitle').textContent = 'Rules – ' + g.name; $('rulesBody').textContent = rulesFor(g.id, g.help); $('rulesWin').classList.remove('hidden');
+}
+window._showRules = showRules;
 function openGamesMenu() { $('gamesMenu').classList.remove('hidden'); $('gmSearch').value = ''; renderGamesMenu(); }
 function renderGamesMenu() {
   const grid = $('gmGrid'); grid.innerHTML = ''; const q = ($('gmSearch').value || '').toLowerCase();
@@ -252,6 +259,7 @@ function renderGamesMenu() {
     if (g.window) { const b = document.createElement('button'); b.textContent = 'Open'; b.title = 'Play from anywhere'; b.onclick = () => { $('gamesMenu').classList.add('hidden'); openGameWindow(g); }; bs.appendChild(b); }
     const b = document.createElement('button'); b.textContent = 'Go'; b.title = 'Teleport there'; b.onclick = () => { $('gamesMenu').classList.add('hidden'); client.send({ r: 'say', text: '/goto ' + g.id }); }; bs.appendChild(b);
     if (amAdmin() && g.reset) { const b2 = document.createElement('button'); b2.textContent = 'Reset'; b2.onclick = () => ui.confirm('Reset ' + g.name + '?').then(ok => ok && client.send({ r: 'say', text: '/reset ' + g.id })); bs.appendChild(b2); }
+    { const r = document.createElement('button'); r.textContent = 'Rules'; r.onclick = () => showRules(g.id); bs.appendChild(r); }
     c.appendChild(bs);
     im.style.cursor = 'pointer'; im.onclick = () => { $('gamesMenu').classList.add('hidden'); if (g.window) openGameWindow(g); else client.send({ r: 'say', text: '/goto ' + g.id }); };
     grid.appendChild(c);
@@ -408,6 +416,7 @@ function enterGame(sendFn) {
   client.onTileChange(() => { if (mapWin) { clearTimeout(window._mwT); window._mwT = setTimeout(drawMapWindow, 30); } });
   modern.request = (kind, id) => client.send({ r: 'asset', kind, id });
   minimap = new Minimap($('minimap'), client); setInterval(() => minimap.draw(), 100); setupBigMap(); setupMinimapIcons(); setupTurnBanner();
+  $('rulesClose').onclick = () => $('rulesWin').classList.add('hidden'); $('gwRules').onclick = () => showRules(window._gwGame || (mapWin && mapWin.id));
   $('btnGamesMenu').onclick = openGamesMenu; $('gmClose').onclick = () => $('gamesMenu').classList.add('hidden'); $('gmSearch').oninput = renderGamesMenu; $('gmSearch').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') $('gamesMenu').classList.add('hidden'); });
   $('gamesMenu').addEventListener('mousedown', e => { if (e.target.id === 'gamesMenu') $('gamesMenu').classList.add('hidden'); });
   $('gamesListToggle').checked = !!store.get('gamesList'); $('gamesListToggle').onchange = e => { store.set('gamesList', e.target.checked); renderGames(); e.target.blur(); };
@@ -416,7 +425,7 @@ function enterGame(sendFn) {
     // arrows, numpad and Ctrl still walk/turn while the chat has the focus (like Tibia)
     if (/^(Arrow|Numpad\d|Control)/.test(e.code)) { if (!/^Control/.test(e.code)) e.preventDefault(); return; }
     if (e.code === 'Space' && !e.target.value) { e.preventDefault(); return; } // empty chat: space = action key
-    if (e.key === 'Enter') { const t = e.target.value; if (t.trim() === '/update') forceUpdate(); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.preventDefault(); }
+    if (e.key === 'Enter') { const t = e.target.value; if (t.trim() === '/update') forceUpdate(); else if (/^\/rules\b/i.test(t.trim())) showRules(t.trim().slice(6).trim() || (window._gwGame || (mapWin && mapWin.id) || 'ludo')); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.preventDefault(); }
     if (e.key === 'Escape') { e.target.value = ''; }
     e.stopPropagation(); });
   // keep the chat line focused (clicking the map etc. must not steal it)

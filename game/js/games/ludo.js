@@ -42,7 +42,7 @@ const game = {
     lever(host, ...shiftPt(SRC.LEVER_RESET, d), 'ludo', 'reset', 'Reset Ludo');
     this.actions.reset = stdReset(this);
   },
-  onReset(host) { this.rolls.clear(); for (const c of COL) if (!this.isBot(c)) delete this.owners[c]; this.busy = false; this.turn = null; this.sync(host); if (this.turnMode()) host.later(800, () => this.nextTurn(host, true)); },
+  onReset(host) { this.dry = {}; this.rolls.clear(); for (const c of COL) if (!this.isBot(c)) delete this.owners[c]; this.busy = false; this.turn = null; this.sync(host); if (this.turnMode()) host.later(800, () => this.nextTurn(host, true)); },
   // ---- bots (NPC players) ----
   isBot(col) { return typeof this.owners[col] === 'string' && this.owners[col].startsWith('bot'); },
   hasBots() { return COL.some(c => this.isBot(c)); },
@@ -74,22 +74,36 @@ const game = {
     if (this.turnMode()) { if (!this.turn || !this.owners[this.turn]) this.nextTurn(host, true); else this.sync(host); } else { this.turn = null; this.sync(host); }
     return null;
   },
+  // nobody of this colour on the board (only house/goal) -> 2 tries to roll the 6
+  noneOut(host, col) { return !this.pieces(host).some(({ x, y, item }) => item.tag.color === col && (p => p !== null && p >= 0 && p < 32)(this.progress(col, x, y))); },
+  extraTry(host, col, v) { if (v === 6 || !this.noneOut(host, col)) { this.tries = {}; return false; } this.tries = this.tries || {}; const n = (this.tries[col] || 0) + 1; this.tries[col] = n; if (n >= 2) { this.tries[col] = 0; return false; } return true; },
+  // pity rule: 3 turns in a row without any piece on the board -> on the 4th turn one piece comes out by itself
+  pity(host, col) {
+    this.dry = this.dry || {}; if ((this.dry[col] || 0) < 3 || !this.noneOut(host, col)) return;
+    const h = this.pieces(host).find(({ x, y, item }) => item.tag.color === col && this.progress(col, x, y) === -1); if (!h) return;
+    const t = this.target(host, col, -1, 6); if (t.err) return;
+    if (t.hit && host.world.findItem(t.hit.u)) { const fh = this.freeHouse(host, t.hit.tag.color); if (fh) host.moveItem(t.hit.u, fh[0], fh[1]); }
+    host.moveItem(h.item.u, t.x, t.y); host.effect(t.x, t.y, 30); this.dry[col] = 0;
+    host.msgAll('Ludo: ' + COLNAME[col] + ' had no piece out for 3 turns – one piece comes out for free!', 'green');
+  },
   nextTurn(host, keep) {
+    this.tries = {};
     const act = this.active(); if (!this.turnMode()) { this.turn = null; this.sync(host); return; }
     if (!keep || !act.includes(this.turn)) { const i = act.indexOf(this.turn); this.turn = act[(i + 1) % act.length]; }
     const who = this.isBot(this.turn) ? this.botC(this.turn).name : ((host.world.creatures.get(this.owners[this.turn]) || {}).name || '?');
     host.sayAt(CENTER[0], CENTER[1] - 1, COLNAME[this.turn] + "'s turn (" + who + ')', 'orange');
+    this.pity(host, this.turn);
     this.sync(host); this.highlight(host);
     if (this.isBot(this.turn)) host.later(1100, () => this.botPlay(host, this.turn));
     else { const pid = this.owners[this.turn]; host.msg(pid, 'Ludo: your turn (' + COLNAME[this.turn] + ') – right-click the die!', 'green'); }
   },
-  turnDone(host, col, six) { if (!this.turn) return; if (six) { if (this.isBot(col)) host.later(900, () => this.botPlay(host, col)); return; } host.later(500, () => this.nextTurn(host)); },
+  turnDone(host, col, six) { if (!this.turn) return; if (!six) { this.dry = this.dry || {}; this.dry[col] = this.noneOut(host, col) ? (this.dry[col] || 0) + 1 : 0; } if (six) { if (this.isBot(col)) host.later(900, () => this.botPlay(host, col)); return; } host.later(500, () => this.nextTurn(host)); },
   botPlay(host, col) {
     if (this.turn !== col || !this.isBot(col) || this.busy) return; const c = this.botC(col);
     const die = host.world.itemsWhere(i => i.tag && i.tag.zone === 'ludo' && i.tag.dice)[0];
     const v = this.roll(host, c, die && die.item, true);
     const opts = this.pieces(host).filter(({ item }) => item.tag.color === col).map(({ x, y, item }) => ({ item, p: this.progress(col, x, y), t: this.target(host, col, this.progress(col, x, y), v) })).filter(o => !o.t.err);
-    if (!opts.length) { host.later(700, () => { this.rolls.delete(c.id); this.turnDone(host, col, v === 6); }); return; }
+    if (!opts.length) { const again = this.extraTry(host, col, v); host.later(700, () => { this.rolls.delete(c.id); if (again) { host.later(500, () => this.botPlay(host, col)); return; } this.turnDone(host, col, v === 6); }); return; }
     const score = o => (o.t.hit ? 100 : 0) + (o.p === -1 ? 60 : 0) + (o.t.p >= 32 ? 50 : 0) + o.p;
     opts.sort((a, b) => score(b) - score(a));
     host.later(900, () => this.autoMove(host, c, opts[0].item));
@@ -141,7 +155,7 @@ const game = {
     const col = this.myColor(c.id);
     if (!col) { host.later(400, () => host.msg(c.id, 'Right-click one of your pieces to move it ' + v + ' fields (the first piece you move decides your color).')); return; }
     const opts = this.pieces(host).filter(({ item }) => item.tag.color === col).map(({ x, y, item }) => ({ item, t: this.target(host, col, this.progress(col, x, y), v) })).filter(o => !o.t.err);
-    if (!opts.length) host.later(400, () => { host.msg(c.id, 'You cannot move with a ' + v + (v === 6 ? ' – roll again.' : ' – next player.')); this.rolls.delete(c.id); this.turnDone(host, col, v === 6); });
+    if (!opts.length) { const again = this.extraTry(host, col, v); host.later(400, () => { this.rolls.delete(c.id); if (again) { host.msg(c.id, 'No piece out yet – you get a second try, roll again!', 'green'); return; } host.msg(c.id, 'You cannot move with a ' + v + (v === 6 ? ' – roll again.' : ' – next player.')); this.turnDone(host, col, v === 6); }); }
     else if (opts.length === 1 && host.world.settings.ludoAutoSingle) host.later(500, () => this.autoMove(host, c, opts[0].item));
     else host.later(400, () => host.msg(c.id, 'Right-click a ' + COLNAME[col].toLowerCase() + ' piece to move ' + v + ' fields.'));
   },

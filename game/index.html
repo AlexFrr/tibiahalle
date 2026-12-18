@@ -64,6 +64,7 @@
   <div class="col side" id="colR2" data-col="R2"></div><div class="col side" id="colR3" data-col="R3"></div>
 </div>
 
+<div id="rulesWin" class="overlay hidden"><div class="win ruleswin"><div class="wtitle" id="rulesTitle">Rules</div><div id="rulesBody"></div><div class="wbtns"><button id="rulesClose">OK</button></div></div></div>
 <!-- Games menu -->
 <div id="gamesMenu" class="overlay hidden"><div class="win gmwin">
   <div class="wtitle">Games <input id="gmSearch" placeholder="Search…"> <button id="gmClose" class="xbtn">×</button></div>
@@ -123,7 +124,7 @@
 </div></div>
 
 <!-- Game windows (e.g. Uno) -->
-<div id="gameWin" class="floatwin hidden"><div class="wtitle dragbar"><span id="gwTitle">Game</span> <button class="x" id="gwClose">×</button></div><div id="gwBody"></div></div>
+<div id="gameWin" class="floatwin hidden"><div class="wtitle dragbar"><span id="gwTitle">Game</span> <button id="gwRules" title="Show the rules">Rules</button> <button class="x" id="gwClose">×</button></div><div id="gwBody"></div></div>
 
 <div id="modal" class="overlay hidden"><div class="win modalbox"><div class="wtitle">Tibia Arcade</div><div id="modalText"></div><div id="modalExtra"></div><div class="wbtns"><button id="modalOk">Ok</button> <button id="modalCancel">Cancel</button></div></div></div>
 <script type="module" src="js/main.js"></script>
