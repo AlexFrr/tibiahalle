@@ -247,6 +247,7 @@ export class Client {
       const r = cv.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
       if (!this.inView(mx, my) || !this.my) return;
       const [x, y] = this.screenToTile(mx, my);
+      if (e.altKey && e.button === 0) { e.preventDefault(); this.path = []; this.send({ r: 'say', text: '/tp ' + x + ' ' + y }); return; } // Alt+click = teleport there
       this.ui.blurChat();
       if ((e.button === 2 && e.shiftKey) || e.button === 1) { this.look(x, y); return; }
       if (e.button === 2 && e.ctrlKey) { const it = this.world.topUsable(x, y); if (it) this.send({ r: 'use', u: it.u, x, y, alt: true }); return; }
