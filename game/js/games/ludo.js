@@ -56,7 +56,7 @@ const game = {
     return null;
   },
   active() { return COL.filter(c => this.owners[c]); },
-  turnMode() { const a = this.active(); return a.length > 0 && (this.hasBots() || a.length >= 2); },
+  turnMode() { return this.active().length > 0; }, // as soon as somebody sits, it is always clear whose turn it is
   // seats + turn for the side panel / games window
   sync(host) { const seats = {}; for (const c of COL) { const o = this.owners[c]; seats[c] = !o ? null : this.isBot(c) ? 'Bot' : ((host.world.creatures.get(o) || {}).name || '?'); } host.emit({ t: 'setting', k: 'ludoSeats', v: { seats, turn: this.turn || null } }); },
   // pulsing sparkles on the house of whoever's turn it is (while a person has to act)

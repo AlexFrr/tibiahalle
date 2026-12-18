@@ -60,7 +60,13 @@ export class Host {
       if (m && m.r === 'bye') { if (!conn._closed) { conn._closed = true; conn.onclose(); } return; }
       if (pid === null) {
         if (!m || m.r !== 'hello') return;
-        if (m.v !== window.GAME_VERSION) { conn.send({ op: { t: 'kick', text: 'Version mismatch: host has v' + window.GAME_VERSION + ', you have v' + m.v + '. Both please restart the game (auto-update).' } }); return; }
+        if (m.v !== window.GAME_VERSION) {
+          if (m.v > window.GAME_VERSION) { // a friend already has a newer version -> the host updates itself right now, everybody reconnects
+            conn.send({ op: { t: 'hostupdate', v: m.v } }); conn.send({ op: { t: 'kick', text: 'The host is updating to v' + m.v + ' – reconnecting automatically…', reconnect: true } });
+            if (!this._selfUpdating && window._forceUpdate) { this._selfUpdating = true; this.msgAll('A player has v' + m.v + ' – the host installs the update now and everybody reconnects.', 'orange'); setTimeout(() => window._forceUpdate(true), 1500); }
+            return;
+          }
+          conn.send({ op: { t: 'kick', text: 'Version mismatch: host has v' + window.GAME_VERSION + ', you have v' + m.v + '. Both please restart the game (auto-update).' } }); return; }
         const c = this.addPlayer(m.name, m.outfit, false); pid = c.id; this.conns.set(pid, conn);
         this.join(c); this.msgAll(c.name + ' has joined.', 'green');
         return;

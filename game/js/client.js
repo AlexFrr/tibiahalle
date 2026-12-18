@@ -39,6 +39,7 @@ export class Client {
       case 'asset': if (this.things.modern && op.miss) { this.things.modern.waiting.delete(op.key); this.things.modern.missing.add(op.key); } break;
       case 'hostupdate': window._hostUpdating = true; this.ui.chat('The host is installing update v' + op.v + ' – you will be reconnected automatically.', '#e8c86a'); break;
       case 'kick':
+        if (op.reconnect) { if (!window._hostUpdating) { window._hostUpdating = true; this.ui.chat(op.text, '#e8c86a'); setTimeout(() => window._restartForUpdate && window._restartForUpdate(), 12000); } break; }
         if (/Version mismatch: host has v(\d+), you have v(\d+)/.test(op.text) && +RegExp.$1 > +RegExp.$2 && window._restartForUpdate) { this.ui.chat('The host already has v' + RegExp.$1 + ' – updating and reconnecting automatically…', '#e8c86a'); window._hostUpdating = true; setTimeout(window._restartForUpdate, 1000); break; }
         this.ui.chat(op.text, '#ff4040'); this.ui.alert && this.ui.alert(op.text); break;
       case 'renamed': this.ui.onRenamed && this.ui.onRenamed(op.name); break;

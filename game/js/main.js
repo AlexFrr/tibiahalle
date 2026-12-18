@@ -286,9 +286,10 @@ function setupTurnBanner() {
   const b = document.createElement('div'); b.id = 'turnBanner'; b.className = 'hidden'; $('left').appendChild(b);
   setInterval(() => { const L = client.world.settings.ludoSeats; const me = client.my; const R = layout.ludo && layout.ludo.room;
     const near = me && R && me.x >= R[0] - 2 && me.x <= R[2] + 2 && me.y >= R[1] - 2 && me.y <= R[3] + 2;
-    if (!L || !L.turn || !near) { b.classList.add('hidden'); return; }
+    const seated = L && me && Object.values(L.seats || {}).includes(me.name);
+    if (!L || !L.turn || !(near || seated)) { b.classList.add('hidden'); return; }
     const name = { r: 'Red', b: 'Blue', g: 'Green', y: 'Yellow' }[L.turn], col = { r: '#e02424', b: '#1f6fe0', g: '#1fae3a', y: '#d8b01a' }[L.turn]; const who = L.seats[L.turn];
-    const mine = me && who === me.name; b.textContent = mine ? 'YOUR TURN – ' + name + ' (right-click the die)' : name + "'s turn – " + (who || '?');
+    const mine = me && who === me.name; b.textContent = 'Ludo: ' + (mine ? 'YOUR TURN – ' + name + ' (right-click the die)' : name + "'s turn – " + (who || '?'));
     b.style.setProperty('--c', col); b.classList.toggle('mine', mine); b.classList.remove('hidden'); }, 300);
 }
 function ludoSeatsBox() {
