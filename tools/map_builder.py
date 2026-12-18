@@ -303,6 +303,14 @@ for x in range(BX0 + 2, BX1 - 1, 4):
         if x not in (HALL_W, HALL_E): hang(x, y, 2059)
 for y in range(BY0 + 2, BY1 - 1, 4):
     for x in (BX0, HALL_W, HALL_E): hang(x, y, 2061)
+# Schilder (Tafeln) neben den Türen
+def board_sign(x, y, text):
+    if (x, y) in WALLS and DOORS.get((x, y)) is None:
+        t = M.setdefault((x, y), []); t.append(1818); EXTRA[(x, y, len(t) - 1)] = {'text': text, 'fix': 1}
+board_sign(HALL_W, Y0 + 13, 'LUDO ->  (west)')
+board_sign(HALL_W, Y0 + 33, 'CHESS & REVERSI  (west)')
+board_sign(HALL_E, Y0 + 13, 'MILL, TIC-TAC-TOE & CONNECT FOUR  (east)')
+board_sign(HALL_E, Y0 + 33, 'LOUNGE & UNO  (east)')
 # farbige Wandteppiche im Ludo-Raum (Nordwand)
 for k, sid in enumerate([1867, 1870, 1858, 1861]):
     x = R_LUDO[0] + 4 + k * 6

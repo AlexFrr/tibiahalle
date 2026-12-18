@@ -219,6 +219,7 @@ export class Host {
         if (Math.max(Math.abs(c.x - m.x), Math.abs(c.y - m.y)) > RANGE) { this.msg(pid, 'This is too far away.'); return; }
         for (const g of this.games) if (g.onUse && g.onUse(this, c, it, m.x, m.y, m)) return;
         if (it.tag && it.tag.lever) { this.useLever(c, it); return; }
+        if (it.text) { this.msg(pid, it.text.replace(/\n/g, ' / '), 'blue'); return; }
         this.msg(pid, 'You cannot use this object.');
         break;
       }
