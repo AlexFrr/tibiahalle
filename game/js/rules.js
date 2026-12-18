@@ -17,7 +17,7 @@ export const RULES = {
 • Three in a row along a line = a mill: remove one stone of your opponent (if possible not one from a mill).
 • With only 3 stones left you may jump anywhere.
 • Whoever has only 2 stones left or cannot move loses.`,
-  reversi: `Reversi / Othello. Drag a stone from your pile onto the board.
+  reversi: `Reversi / Othello. Right-click an empty field to place a stone of the colour whose turn it is (or drag one from the piles). Black starts.
 • You may only place where you enclose at least one line of the other colour (horizontal, vertical or diagonal) – everything enclosed flips to your colour automatically.
 • Rings on the board show where the colour whose turn it is may place a stone.
 • Turns alternate automatically (banner at the top). If you cannot move, the other colour plays again. After 60 seconds the other colour may move.

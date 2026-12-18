@@ -130,7 +130,7 @@ export const gomoku = {
     setupSkins(host, this, STONE_SETS(S => host.extra.s2c[S]));
     this.actions.reset = (host, c) => { host.resetZone('gomoku', this.area); host.msgAll('Five in a Row has been reset.', 'green'); };
   },
-  stoneAt(host, x, y) { const t = host.world.tile(x, y); if (!t) return 0; for (const i of t) if (i.tag && i.tag.zone === 'gomoku' && this.kindOf(i.id)) return this.kindOf(i.id); return 0; },
+  stoneAt(host, x, y) { const t = host.world.tile(x, y); if (!t) return 0; for (const i of t) if (this.kindOf(i.id)) return this.kindOf(i.id); return 0; },
   onMove(host, c, it, m) { if (inRect(this.area, m.x, m.y) && this.kindOf(it.id)) { m.count = 1; if (this.stoneAt(host, m.x, m.y)) { host.msg(c.id, 'There is already a stone.'); return false; } } return true; },
   afterMove(host, c, it, m) {
     if (!inRect(this.area, m.x, m.y)) return; const id = this.stoneAt(host, m.x, m.y); if (!id) return;

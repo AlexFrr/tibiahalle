@@ -94,7 +94,7 @@ export const duel = cardTable({
       row.appendChild(d);
     }
     area.appendChild(row);
-    if (op.running && op.player) {
+    if (op.running && op.seated) {
       const me = op.fighters.find(f => f.id === op.me); const sp = mkEl('duelspells');
       for (const [k, S] of Object.entries(SPELLS)) {
         const b = document.createElement('button'); b.className = 'spellbtn' + (op.myPick === k ? ' sel' : '');
@@ -231,7 +231,7 @@ export const rps = cardTable({
       row.appendChild(d);
     }
     area.appendChild(row);
-    if (op.running && op.player) {
+    if (op.running && op.seated) {
       const sp = mkEl('rpsbtns');
       for (const [k, S] of Object.entries(RPS)) { const b = document.createElement('button'); b.className = 'rpsbtn' + (op.myPick === k ? ' sel' : ''); b.innerHTML = `<span>${S.icon}</span><br>${S.name}`; b.disabled = !!op.myPick; b.onclick = () => api.send({ r: 'game', g: 'rps', a: 'pick', pick: k }); sp.appendChild(b); }
       area.appendChild(sp);

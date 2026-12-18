@@ -48,7 +48,7 @@ export const reversi = board({
 });
 // automatic rules: only legal moves, enclosed stones flip by themselves, turns alternate (pass if you cannot move)
 const RDIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-reversi.stoneAt = function (host, x, y) { const t = host.world.tile(x, y); if (!t) return null; for (const i of t) { const k = i.tag && i.tag.zone === 'reversi' && this.kindOf(i.id); if (k) return { k, u: i.u }; } return null; };
+reversi.stoneAt = function (host, x, y) { const t = host.world.tile(x, y); if (!t) return null; for (const i of t) { const k = this.kindOf(i.id); if (k) return { k, u: i.u }; } return null; }; // stones split off a pile have no zone tag – count every stone
 reversi.flipsFor = function (host, x, y, k) {
   if (!inRect(this.area, x, y) || this.stoneAt(host, x, y)) return [];
   const out = [];
@@ -91,10 +91,19 @@ reversi.syncTurn = function (host) {
   this._tt = host.later(60000, () => { if (this._tid !== tid || !this.next) return; const o = this.next === 'a' ? 'b' : 'a';
     if (!this.hasMove(host, o)) return; host.sayAt(this.spawn[0], this.spawn[1], this.colName(host, this.next) + ' took too long – ' + this.colName(host, o) + "'s turn.", 'orange'); this.next = o; this.syncTurn(host); });
 };
+// click (right-click) an empty field = place a stone of the colour whose turn it is
+reversi.clickPlace = function (host, c, x, y) {
+  if (!inRect(this.area, x, y) || this.stoneAt(host, x, y)) return false;
+  const k = this.next || 'b';
+  const f = this.flipsFor(host, x, y, k);
+  if (!f.length) { host.msg(c.id, 'Not a valid move for ' + this.colName(host, k) + ' here – the rings show the possible fields.'); return true; }
+  const ni = host.addItem(x, y, this.cur(k), { tag: { zone: 'reversi' } });
+  this._pend = { k, f }; this.afterMove(host, c, null, { x, y }); return true;
+};
 reversi.onUse = function (host, c, it, x, y) {
-  const k = this.kindOf && this.kindOf(it.id); if (!k || !it.tag || it.tag.zone !== 'reversi') return false;
-  if (!inRect(this.area, x, y)) return false;
-  host.transform(it.u, this.cur(k === 'a' ? 'b' : 'a')); host.effect(x, y, 13); return true;
+  if (!this.kindOf(it.id) && inRect(this.area, x, y)) return this.clickPlace(host, c, x, y);
+  const k = this.kindOf && this.kindOf(it.id); if (!k || !inRect(this.area, x, y)) return false;
+  host.msg(c.id, 'Stones flip by themselves now – right-click an empty field (or drag a stone) to play.'); return true;
 };
 
 export const ttt = board({

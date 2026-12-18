@@ -431,9 +431,13 @@ function enterGame(sendFn) {
   $('mmIn').onclick = () => minimap.setZoom(minimap.zoom * 2); $('mmOut').onclick = () => minimap.setZoom(minimap.zoom / 2);
   $('chatin').addEventListener('keydown', e => {
     // arrows, numpad and Ctrl still walk/turn while the chat has the focus (like Tibia)
+    // Shift+Up / Shift+Down = previous / next own message (like Tibia)
+    if (e.shiftKey && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); const H = window._chatHist || (window._chatHist = store.get('chatHist', []));
+      if (window._chatHi === undefined) window._chatHi = H.length; window._chatHi = Math.max(0, Math.min(H.length, window._chatHi + (e.code === 'ArrowUp' ? -1 : 1)));
+      e.target.value = H[window._chatHi] || ''; return; }
     if (/^(Arrow|Numpad\d|Control)/.test(e.code)) { if (!/^Control/.test(e.code)) e.preventDefault(); return; }
     if (e.code === 'Space' && !e.target.value) { e.preventDefault(); return; } // empty chat: space = action key
-    if (e.key === 'Enter') { const t = e.target.value; if (t.trim() === '/update') forceUpdate(); else if (t.trim() === '/resync') { if (window._resync) window._resync(); } else if (/^\/rules\b/i.test(t.trim())) showRules(t.trim().slice(6).trim() || (window._gwGame || (mapWin && mapWin.id) || 'ludo')); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.preventDefault(); }
+    if (e.key === 'Enter') { const t = e.target.value; if (t.trim()) { const H = window._chatHist || (window._chatHist = store.get('chatHist', [])); if (H[H.length - 1] !== t) H.push(t); if (H.length > 50) H.shift(); store.set('chatHist', H); window._chatHi = H.length; } if (t.trim() === '/update') forceUpdate(); else if (t.trim() === '/resync') { if (window._resync) window._resync(); } else if (/^\/rules\b/i.test(t.trim())) showRules(t.trim().slice(6).trim() || (window._gwGame || (mapWin && mapWin.id) || 'ludo')); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.preventDefault(); }
     if (e.key === 'Escape') { e.target.value = ''; }
     e.stopPropagation(); });
   // keep the chat line focused (clicking the map etc. must not steal it)
