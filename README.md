@@ -3,7 +3,9 @@
 Eigenes Multiplayer-Spiel mit Tibia-Sprites (Client 10.98) zum Zocken von Spielen mit Freunden – ohne OT-Server.
 
 ## Spiele
-Alphabetisch: Battleship, Blackjack, Bomberman, Checkers, Chess, Connect Four, Fishing, Five in a Row, Football, Kniffel, Ludo, Mau Mau, Maze race, Memory, Mill, Minesweeper, Poker, Prop Hunt, Quiz Show, Race track, Reversi, Schwimmen, Snake/Tron, Tag, Tic-Tac-Toe, UNO.
+Alphabetisch: Battleship, Blackjack, Bomberman, Checkers, Chess, Connect Four, Fishing, Five in a Row, Football, Kniffel, Ludo (mit Bots), Mau Mau, Maze race, Memory, Mill, Minesweeper, Phase 10, Poker, Prop Hunt, Quiz Show, Race track, Reversi, Schwimmen, Skip-Bo, Snake/Tron, Tag, Tic-Tac-Toe, UNO (Hausregeln + Bots).
+
+Neuere Tibia-Grafiken (Retro-Outfits, Ludo-Deko) liest das Spiel aus einem installierten Tibia-Client (%LOCALAPPDATA%\\Tibia); Spieler ohne Client bekommen die Bilder vom Host.
 
 ## Aufbau
 | Ordner | Inhalt |

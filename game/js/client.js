@@ -35,6 +35,8 @@ export class Client {
       case 'fx': this.effects.push({ x: op.x, y: op.y, e: op.e, start: performance.now() }); if (this.effects.length > 60) this.effects.shift(); break;
       case 'say': this.addText(op); if (op.name) this.ui.chat(op.name + ': ' + op.text, '#ffff00'); else this.ui.chat(op.text, op.color); break;
       case 'msg': this.status = { text: op.text, color: op.color, until: performance.now() + 3500 }; this.ui.chat(op.text, op.color); break;
+      case 'assetpart': if (this.things.modern) (this._assetParts = this._assetParts || []).push(this.things.modern.addSprites(op.sprites)); break;
+      case 'asset': if (this.things.modern) { const parts = this._assetParts || []; this._assetParts = []; Promise.all(parts).then(() => { if (op.p.a) this.things.modern.receivePack({ ...op.p, sprites: {} }); else { this.things.modern.waiting.delete(op.p.kind + op.p.id); this.things.modern.missing.add(op.p.kind + op.p.id); } }); } break;
       case 'hostupdate': window._hostUpdating = true; this.ui.chat('The host is installing update v' + op.v + ' – you will be reconnected automatically.', '#e8c86a'); break;
       case 'kick':
         if (/Version mismatch: host has v(\d+), you have v(\d+)/.test(op.text) && +RegExp.$1 > +RegExp.$2 && window._restartForUpdate) { this.ui.chat('The host already has v' + RegExp.$1 + ' – updating and reconnecting automatically…', '#e8c86a'); window._hostUpdating = true; setTimeout(window._restartForUpdate, 1000); break; }
@@ -152,7 +154,7 @@ export class Client {
     if (o.item) { this.things.drawItem(ctx, o.item, px + ox - elev, py + oy - elev, c.x, c.y, 1, now); if (c.id === this.me) this.nameTags.push({ c, x: px + ox + TILE / 2 - elev, y: py + oy - elev, mine: true }); return; }
     let walking = false, frame = 0;
     if (c.walk) { walking = true; const nf = this.things.walkFrames(o.mount || o.type); const p = Math.min(0.999, (now - c.walk.start) / c.walk.dur); frame = nf > 1 ? 1 + Math.floor(p * (nf - 1)) % (nf - 1) : 0; }
-    const img = this.things.outfitCanvas(o, c.dir, walking, frame); if (!img) return;
+    let img = this.things.outfitCanvas(o, c.dir, walking, frame); if (!img) img = this.things.outfitCanvas({ ...o, type: 128, mount: 0 }, c.dir, walking, frame % 3); if (!img) return;
     const [dx, dy] = img._disp;
     const bx = px + ox + TILE - img.width - dx - elev, by = py + oy + TILE - img.height - dy - elev;
     ctx.drawImage(img, bx, by);

@@ -5,6 +5,7 @@ import { Client } from './client.js';
 import { registerCustom } from './custom.js';
 import { BitmapFont, loadImage } from './font.js';
 import { Minimap } from './minimap.js';
+import { Modern } from './modern/assets.js';
 import { hostPeer, hostWS, hostBC, joinPeer, joinWS, joinBC, makeRoomCode, localIPs } from './net.js';
 import allGames from './games/index.js';
 
@@ -24,7 +25,14 @@ async function boot() {
   ids = await loadJSON('assets/ids.json'); map = await loadJSON('assets/map.json'); layout = await loadJSON('assets/layout.json');
   extra = await loadJSON('assets/extra.json'); extra.c2s = {}; for (const [s, c] of Object.entries(extra.s2c)) if (!extra.c2s[c]) extra.c2s[c] = s;
   window.MAP_VERSION = layout.mapVersion || 1;
-  outfits = (await loadJSON('assets/outfits.json')).filter(o => things.dat.outfit.has(o.m || o.f));
+  // newer graphics from an installed Tibia client (optional)
+  modern = new Modern(); things.modern = modern; window._modern = modern;
+  modernLocal = modern.tryLoadLocal(params.get('modern') || null);
+  modern.onLoaded = () => { things.outfitCache.clear(); things.modernT.clear(); };
+  const RETRO = [['Retro Warrior', 962, 963], ['Retro Summoner', 964, 965], ['Retro Noble', 966, 967], ['Retro Mage', 968, 969], ['Retro Knight', 970, 971], ['Retro Hunter', 972, 973], ['Retro Citizen', 974, 975]];
+  outfits = (await loadJSON('assets/outfits.json'));
+  for (const [name, m, f] of RETRO) if (!outfits.some(o => o.m === m)) outfits.push({ name, m, f, modern: true });
+  outfits = outfits.filter(o => things.dat.outfit.has(o.m || o.f) || o.modern);
   font = new BitmapFont(await loadImage('assets/otc/verdana-11px-rounded_cp1252.png'), { glyph: 16, yOffset: -2, spacingX: -1, spaceWidth: 4 });
   $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
   setupOutfitWindow(); setupStart(); setupModals(); setupDraggable();
@@ -76,7 +84,7 @@ function openOutfitWindow(cb) { ofEdit = { ...outfit }; ofCallback = cb; $('ofAl
 function buildOutfitList() {
   const q = $('ofSearch').value.toLowerCase(); const sex = document.querySelector('input[name=sex]:checked').value; const el = $('ofList'); el.innerHTML = '';
   let list = outfits.map(o => ({ name: o.name, type: sex === 'f' ? (o.f || o.m) : (o.m || o.f) }));
-  if ($('ofAll').checked) { list = []; for (const id of things.dat.outfit.keys()) list.push({ name: outfitName(id) + ' (' + id + ')', type: id }); }
+  if ($('ofAll').checked) { list = []; const ids = new Set(things.dat.outfit.keys()); if (modernLocal) for (const id of modern.raw.outfit.keys()) ids.add(id); for (const id of [...ids].sort((a, b) => a - b)) list.push({ name: outfitName(id) + ' (' + id + ')', type: id }); }
   for (const o of list) {
     if (q && !o.name.toLowerCase().includes(q)) continue;
     const d = document.createElement('div'); d.className = 'ofitem' + (o.type === ofEdit.type ? ' sel' : ''); d.textContent = o.name;
@@ -161,7 +169,7 @@ const ui = {
     return null;
   },
 };
-let allGamesList = [];
+let allGamesList = []; let modern = null, modernLocal = false;
 function uiApi() { return { client, things, names, $, send: m => client.send(m), win: { show: (title) => { $('gwTitle').textContent = title; $('gameWin').classList.remove('hidden'); }, hide: () => $('gameWin').classList.add('hidden'), body: $('gwBody') }, confirm: ui.confirm }; }
 function amAdmin() { const c = client && client.my; return !!(c && c.admin); }
 function renderPlayers() { const el = $('players'); el.innerHTML = ''; for (const c of client.world.creatures.values()) { const d = document.createElement('div'); d.textContent = c.name + (c.admin ? ' ★' : ''); d.style.color = c.id === client.me ? '#7CFC00' : '#ddd'; el.appendChild(d); } }
@@ -186,6 +194,9 @@ function renderGames() {
   lr.innerHTML = `<label class="hint"><input type="checkbox" id="ludoAuto" ${st.ludoAuto ? 'checked' : ''}> Ludo: auto-move</label>`;
   el.appendChild(lr);
   $('ludoAuto').onchange = e => { client.send({ r: 'say', text: '/ludo auto ' + (e.target.checked ? 'on' : 'off') }); e.target.blur(); };
+  const lb = document.createElement('div'); lb.className = 'hint'; lb.textContent = 'Ludo bots: ';
+  for (const [c, n, col] of [['red', 'R', '#e02424'], ['blue', 'B', '#1f6fe0'], ['green', 'G', '#1fae3a'], ['yellow', 'Y', '#d8b01a']]) { const b = document.createElement('button'); b.textContent = n; b.title = 'Toggle a computer player for ' + c; const on = (st.ludoBots || []).includes(c[0]); b.style.background = on ? col : ''; b.style.color = on ? '#fff' : ''; b.onclick = () => client.send({ r: 'say', text: '/ludo bot ' + c }); lb.appendChild(b); }
+  el.appendChild(lb);
 }
 function openGameWindow(g) {
   if (g.window === 'table') { client.send({ r: 'game', g: g.id, a: 'view' }); return; }
@@ -294,6 +305,7 @@ function enterGame(sendFn) {
   client = new Client({ canvas: $('view'), things, names, world, send: sendFn, ui, font, extra }); window._client = client;
   allGamesList = allGames(); gamesMeta = allGamesList.map(g => ({ id: g.id, name: g.name, help: g.help, reset: !g.noReset, window: g.isCards ? 'table' : g.mapWindow ? 'map' : null }));
   client.onTileChange(() => { if (mapWin) { clearTimeout(window._mwT); window._mwT = setTimeout(drawMapWindow, 30); } });
+  modern.request = (kind, id) => client.send({ r: 'asset', kind, id });
   minimap = new Minimap($('minimap'), client); setInterval(() => minimap.draw(), 100);
   $('mmIn').onclick = () => minimap.setZoom(minimap.zoom * 2); $('mmOut').onclick = () => minimap.setZoom(minimap.zoom / 2);
   $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.value; if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.target.blur(); e.preventDefault(); } if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });
@@ -311,7 +323,7 @@ async function startHost() {
   const code = ($('hostCode').value || makeRoomCode()).toUpperCase().trim().replace(/[^A-Z0-9]/g, '') || makeRoomCode(); store.set('roomCode', code); store.set('lastSession', { role: 'host', code });
   const hw = new World(things); hw.loadMap(map);
   const games = allGames(); games._ids = ids;
-  host = new Host(hw, games, layout.spawn, layout, extra); window._host = host;
+  host = new Host(hw, games, layout.spawn, layout, extra); window._host = host; host.modern = modernLocal ? modern : null;
   if (params.get('cont') || ($('optContinue').checked && !$('contWrap').classList.contains('hidden'))) { const s = readSave(code); const r = s && host.restore(s); if (r === 'partial') ui.chat('The arcade map was updated, so the room starts fresh – your equipment, backpack and chips were kept.', '#e8c86a'); }
   const info = [];
   if (params.get('net') === 'bc') { await hostBC(code, c => host.attach(c)); info.push('Test mode (BC): ' + code); }

@@ -85,8 +85,18 @@ export function outfitColor(color) {
 }
 
 export class Things {
-  constructor(dat, spr) { this.dat = dat; this.spr = spr; this.custom = new Map(); this.outfitCache = new Map(); }
-  item(id) { return this.custom.get(id) || this.dat.item.get(id); }
+  constructor(dat, spr) { this.dat = dat; this.spr = spr; this.custom = new Map(); this.outfitCache = new Map(); this.modern = null; this.modernT = new Map(); }
+  item(id) { if (id >= 400000) return this.modernThing('item', id - 400000); return this.custom.get(id) || this.dat.item.get(id); }
+  // newer Tibia appearances (from the installed client or the host), see modern/assets.js
+  modernThing(kind, id) {
+    const key = kind + id; let t = this.modernT.get(key); if (t) return t; if (!this.modern) return null;
+    const a = this.modern.appearance(kind, id); if (!a) return null;
+    t = { id, a: a.flags, modern: true, groups: a.groups.map(g => ({ ...g, modern: true, durs: Array(g.frames).fill(kind === 'item' ? 500 : 120), total: g.frames * (kind === 'item' ? 500 : 120) })) };
+    if (kind === 'item' && a.name && window._names && !window._names[400000 + id]) window._names[400000 + id] = a.name;
+    this.modernT.set(key, t); return t;
+  }
+  outfitThing(type) { return this.dat.outfit.get(type) || this.modernThing('outfit', type); }
+  sc(g, sid) { return g.modern ? this.modern.sprite(sid) : this.spr.canvas(sid); }
   attr(id) { const t = this.item(id); return t ? t.a : {}; }
   addCustom(id, a, drawFn) { // eigene Items (z.B. HD-Figuren)
     const c = document.createElement('canvas'); c.width = c.height = 32; drawFn(c.getContext('2d'));
@@ -109,7 +119,7 @@ export class Things {
       if (L > 0 && g.layers > 1) break; // zweite Ebene nur bei Outfits
       for (let hy = 0; hy < g.h; hy++) for (let wx = 0; wx < g.w; wx++) {
         const idx = (((((f * g.pz + pz) * g.py + py) * g.px + px) * g.layers + L) * g.h + hy) * g.w + wx;
-        const c = this.spr.canvas(g.spr[idx]); if (c) ctx.drawImage(c, sx - wx * 32 - dx, sy - hy * 32 - dy);
+        const c = this.sc(g, g.spr[idx]); if (c) ctx.drawImage(c, sx - wx * 32 - dx - (c.width - 32), sy - hy * 32 - dy - (c.height - 32));
       }
     }
   }
@@ -125,14 +135,15 @@ export class Things {
   effectFrames(id) { const t = this.dat.effect.get(id); return t ? t.groups[0].frames : 0; }
   // Outfit picture (colored) for direction/frame, optional mount; cached
   outfitCanvas(o, dir, walking, frame) {
-    const t = this.dat.outfit.get(o.type); if (!t) return null;
-    const mt = o.mount ? this.dat.outfit.get(o.mount) : null;
+    const t = this.outfitThing(o.type); if (!t) return null;
+    const mt = o.mount ? this.outfitThing(o.mount) : null;
     const g = (walking && t.groups[1]) ? t.groups[1] : t.groups[0];
     const fr = frame % g.frames;
     const key = `${o.type}|${o.head}|${o.body}|${o.legs}|${o.feet}|${o.addons}|${o.mount || 0}|${dir}|${walking ? 1 : 0}|${fr}`;
     let c = this.outfitCache.get(key); if (c) return c;
-    let W = g.w * 32, H = g.h * 32; let mg = null;
-    if (mt) { mg = (walking && mt.groups[1]) ? mt.groups[1] : mt.groups[0]; W = Math.max(W, mg.w * 32); H = Math.max(H, mg.h * 32); }
+    const size = gg => { if (!gg.modern) return [gg.w * 32, gg.h * 32]; const c = this.sc(gg, gg.spr[0]); return c ? [c.width, c.height] : null; };
+    const s0 = size(g); if (!s0) return null; let [W, H] = s0; let mg = null;
+    if (mt) { mg = (walking && mt.groups[1]) ? mt.groups[1] : mt.groups[0]; const s1 = size(mg); if (!s1) return null; W = Math.max(W, s1[0]); H = Math.max(H, s1[1]); }
     c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
     const z = mt && g.pz > 1 ? 1 : 0;
     if (mg) this._drawOutfitLayers(ctx, mg, dir, frame % mg.frames, 0, 1, null, W, H);
@@ -149,13 +160,13 @@ export class Things {
       if (addon > 0 && !(addons & (1 << (addon - 1)))) continue;
       for (let hy = 0; hy < g.h; hy++) for (let wx = 0; wx < g.w; wx++) {
         const idx = (L) => (((((fr * g.pz + z) * g.py + addon) * g.px + px) * g.layers + L) * g.h + hy) * g.w + wx;
-        const base = this.spr.canvas(g.spr[idx(0)]); if (!base) continue;
-        const dx = W - 32 - wx * 32, dy = H - 32 - hy * 32;
+        const base = this.sc(g, g.spr[idx(0)]); if (!base) continue;
+        const bw = base.width, bh = base.height; const dx = W - bw - wx * 32, dy = H - bh - hy * 32;
         if (g.layers > 1 && cols) {
-          const tmpl = this.spr.canvas(g.spr[idx(1)]);
-          if (tmpl) {
-            const b = base._img.data, tp = tmpl._img.data; const out = new ImageData(32, 32); const od = out.data;
-            for (let i = 0; i < 4096; i += 4) {
+          const tmpl = this.sc(g, g.spr[idx(1)]);
+          if (tmpl && tmpl.width === bw && tmpl.height === bh) {
+            const b = base._img.data, tp = tmpl._img.data; const out = new ImageData(bw, bh); const od = out.data;
+            for (let i = 0; i < bw * bh * 4; i += 4) {
               if (!b[i + 3]) continue;
               let r = b[i], gg = b[i + 1], bb = b[i + 2];
               if (tp[i + 3]) {
@@ -163,9 +174,9 @@ export class Things {
                 if (tr && tg && !tb) col = cols[0]; else if (tr && !tg && !tb) col = cols[1]; else if (!tr && tg && !tb) col = cols[2]; else if (!tr && !tg && tb) col = cols[3];
                 if (col) { r = r * col[0] / 255; gg = gg * col[1] / 255; bb = bb * col[2] / 255; }
               }
-              od[i] = r; od[i + 1] = gg; od[i + 2] = bb; od[i + 3] = 255;
+              od[i] = r; od[i + 1] = gg; od[i + 2] = bb; od[i + 3] = b[i + 3];
             }
-            const tc = document.createElement('canvas'); tc.width = tc.height = 32; tc.getContext('2d').putImageData(out, 0, 0);
+            const tc = document.createElement('canvas'); tc.width = bw; tc.height = bh; tc.getContext('2d').putImageData(out, 0, 0);
             ctx.drawImage(tc, dx, dy); continue;
           }
         }
@@ -179,11 +190,12 @@ export class Things {
     const t = this.item(id); c = document.createElement('canvas'); c.width = c.height = 32; const ctx = c.getContext('2d');
     if (t) {
       if (t.custom) ctx.drawImage(t.custom, 0, 0);
+      else if (t.modern) { const g = t.groups[0]; const c0 = this.sc(g, g.spr[0]); if (!c0) return c; const tmp = document.createElement('canvas'); tmp.width = c0.width; tmp.height = c0.height; tmp.getContext('2d').drawImage(c0, 0, 0); if (c0.width > 32 || c0.height > 32) ctx.drawImage(tmp, 0, 0, 32, 32); else ctx.drawImage(tmp, 0, 0); }
       else { const g = t.groups[0]; const tmp = document.createElement('canvas'); tmp.width = g.w * 32; tmp.height = g.h * 32; this.drawItem(tmp.getContext('2d'), id, tmp.width - 32 + (t.a.displacement ? t.a.displacement[0] : 0), tmp.height - 32 + (t.a.displacement ? t.a.displacement[1] : 0), 0, 0, count, 0); if (g.w > 1 || g.h > 1) ctx.drawImage(tmp, 0, 0, 32, 32); else ctx.drawImage(tmp, 0, 0); }
     }
     this.outfitCache.set(key, c); return c;
   }
-  walkFrames(type) { const t = this.dat.outfit.get(type); if (!t) return 1; const g = t.groups[1] || t.groups[0]; return g.frames; }
+  walkFrames(type) { const t = this.outfitThing(type); if (!t) return 1; const g = t.groups[1] || t.groups[0]; return g.frames; }
 }
 
 export async function loadBinary(path) {

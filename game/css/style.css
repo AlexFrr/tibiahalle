@@ -156,3 +156,21 @@ button.big { display: block; width: 100%; padding: 7px; margin: 6px 0; font-weig
 .mapcell:hover { border-color: #e8c86a; } .mapcell canvas { width: 32px; height: 32px; image-rendering: pixelated; }
 .figrow { display: block; margin: 4px 0; }
 #rejoinBox { margin: 6px 0 10px; padding: 6px; background: #2a2418; border: 1px solid #6a5a30; border-radius: 4px; }
+/* ---- Skip-Bo ---- */
+.sbcard { width: 44px; height: 62px; border-radius: 6px; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, 2px 2px 5px rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; font: bold 20px Georgia, serif; color: #fff; background: #555; text-align: center; line-height: 1; }
+.sbcard.small { width: 30px; height: 42px; font-size: 13px; }
+.sbcard.c1 { background: #1f6fe0; } .sbcard.c2 { background: #1fae3a; } .sbcard.c3 { background: #d02424; } .sbcard.wild { background: #f08a1a; font-size: 11px; }
+.sbcard.small.wild { font-size: 7px; } .sbcard.empty { background: transparent; border: 2px dashed #555; box-shadow: none; }
+.sbcard.back { background: repeating-linear-gradient(45deg, #e0661a 0 6px, #c4500e 6px 12px); }
+.sbcard.can { cursor: grab; } .sbcard.over { border-color: #7CFC00; box-shadow: 0 0 10px #7CFC00; }
+.sbmid { display: flex; gap: 8px; justify-content: center; margin: 4px 0 8px; }
+.sbrow { display: flex; gap: 5px; align-items: center; margin: 3px 0; } .sbrow.mine { margin-top: 8px; } .sbname { width: 90px; }
+/* ---- Phase 10 ---- */
+.p10card { width: 40px; height: 58px; border-radius: 6px; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, 2px 2px 5px rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; font: bold 20px Georgia, serif; color: #fff; background: #444; cursor: pointer; user-select: none; }
+.p10card.small { width: 26px; height: 38px; font-size: 13px; cursor: default; }
+.p10card.c-r { background: #d02424; } .p10card.c-b { background: #1f6fe0; } .p10card.c-g { background: #1fae3a; } .p10card.c-y { background: #e0b010; } .p10card.c-w { background: conic-gradient(#d02424 0 25%, #e0b010 0 50%, #1fae3a 0 75%, #1f6fe0 0); } .p10card.c-s { background: #222; }
+.p10card.sel { transform: translateY(-8px); border-color: #7CFC00; } .p10card.empty { background: transparent; border: 2px dashed #555; box-shadow: none; }
+.p10card.back { background: repeating-linear-gradient(45deg, #333 0 6px, #222 6px 12px); } .p10card.over { border-color: #7CFC00; }
+.p10laid { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 3px 0; } .p10grp { display: flex; gap: 2px; padding: 2px; border: 1px solid #444; border-radius: 4px; }
+.p10grp.can { cursor: pointer; } .p10grp.can:hover, .p10grp.over { border-color: #e8c86a; }
+.crules { margin-top: 6px; } .crules label { margin-right: 8px; white-space: nowrap; }

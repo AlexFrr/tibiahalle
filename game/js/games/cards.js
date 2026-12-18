@@ -32,7 +32,12 @@ function cardTable(def) {
       g.join(host, c); return true;
     },
     onLeave(host, pid) { if (g.seats.includes(pid) || g.watchers.has(pid)) g.leave(host, pid, true); },
-    pname(host, pid) { const c = host.world.creatures.get(pid); return c ? c.name : '?'; },
+    pname(host, pid) { if (pid < 0) return (g.bots && g.bots.get(pid)) || 'Bot'; const c = host.world.creatures.get(pid); return c ? c.name : '?'; },
+    botCreature(pid) { const t = g.table; return { id: pid, name: g.pname(null, pid), x: t[0] + 1, y: t[1] - 1, bot: true }; },
+    botStep(host) {
+      if (!def.botMove || !g.st || !g.st.running || g._botT) return; const p = def.turnOf ? def.turnOf(g) : null; if (p === null || p === undefined || p >= 0) return;
+      g._botT = host.later(1000 + Math.random() * 600, () => { g._botT = null; if (!g.st || !g.st.running) return; try { def.botMove(host, g, g.botCreature(p)); } catch (e) { console.error(e); } g.broadcast(host); g.botStep(host); });
+    },
     join(host, c) {
       if (!g.seats.includes(c.id)) {
         if (g.st && g.st.running && !def.joinRunning) { g.watchers.add(c.id); g.send(host, c.id, 'A round is running – you watch and can play in the next round.'); return; }
@@ -52,25 +57,33 @@ function cardTable(def) {
     onAction(host, c, m) {
       if (m.a === 'view') { if (!g.seats.includes(c.id)) g.watchers.add(c.id); g.send(host, c.id); return; }
       if (m.a === 'join') return g.join(host, c);
+      if ((m.a === 'addbot' || m.a === 'removebot') && def.botMove) {
+        if (g.st && g.st.running) { host.msg(c.id, 'Wait until the round is over.'); return; }
+        g.bots = g.bots || new Map();
+        if (m.a === 'addbot') { if (g.seats.length >= (def.max || 8)) { host.msg(c.id, 'The table is full.'); return; } let id = -1; while (g.bots.has(id)) id--; const n = ['Bubble', 'Cipfried', 'Rookie', 'Ferumbot', 'Dwarfy', 'Elfine', 'Orcy', 'Tibianus'][-id - 1] || 'Bot'; g.bots.set(id, n + ' (Bot)'); g.seats.push(id); }
+        else { const id = [...g.seats].reverse().find(p => p < 0); if (id !== undefined) { g.seats = g.seats.filter(p => p !== id); g.bots.delete(id); } }
+        g.broadcast(host); return;
+      }
       if (m.a === 'leave') return g.leave(host, c.id);
       if (m.a === 'start') {
         if (g.st && g.st.running) { host.msg(c.id, 'A round is already running.'); return; }
         if (!g.seats.includes(c.id)) { host.msg(c.id, 'Sit down first.'); return; }
         if (g.seats.length < (def.min || 2)) { host.msg(c.id, 'You need at least ' + (def.min || 2) + ' players at the table.'); return; }
         for (const w of g.watchers) if (!g.seats.includes(w) && g.seats.length < (def.max || 8)) g.seats.push(w); g.watchers.clear();
-        def.start(host, g, c); g.broadcast(host); return;
+        def.start(host, g, c); g.broadcast(host); g.botStep(host); return;
       }
+      if (m.a === 'rule' && def.rules) { if (g.st && g.st.running) { host.msg(c.id, 'Rules can only be changed between rounds.'); return; } g.rs = g.rs || {}; if (def.rules.some(r => r[0] === m.k)) { g.rs[m.k] = !g.rs[m.k]; host.msgAll(def.name + ' rule "' + def.rules.find(r => r[0] === m.k)[1] + '": ' + (g.rs[m.k] ? 'ON' : 'OFF'), 'green'); } g.broadcast(host); return; }
       if (!g.st || !g.st.running) return;
       if (!g.seats.includes(c.id)) return;
-      def.action(host, g, c, m); g.broadcast(host);
+      def.action(host, g, c, m); g.broadcast(host); g.botStep(host);
     },
     log(text) { if (g.st) { g.st.log = g.st.log || []; g.st.log.unshift(text); g.st.log.length = Math.min(g.st.log.length, 8); } },
     send(host, pid, note) {
       const base = { g: def.id, title: def.name, seated: g.seats.includes(pid), me: pid, running: !!(g.st && g.st.running), note: note || (g.st && g.st.note) || '', log: g.st ? (g.st.log || []).slice(0, 6) : [],
-        players: g.seats.map(p => ({ id: p, name: g.pname(host, p) })) };
+        players: g.seats.map(p => ({ id: p, name: g.pname(host, p) })), rules: def.rules ? def.rules.map(([k, label]) => ({ k, label, on: !!(g.rs && g.rs[k]) })) : null, bots: !!def.botMove };
       host.gameState(pid, Object.assign(base, def.view(host, g, pid)));
     },
-    broadcast(host, note) { if (g.st && note) g.st.note = note; for (const p of new Set([...g.seats, ...g.watchers])) g.send(host, p, note); },
+    broadcast(host, note) { if (g.st && note) g.st.note = note; for (const p of new Set([...g.seats, ...g.watchers])) if (p >= 0) g.send(host, p, note); },
     commands: { [def.id]: (host, c, args) => g.onAction(host, c, { a: ['join', 'start', 'leave'].includes((args[0] || '').toLowerCase()) ? args[0].toLowerCase() : 'join' }) },
     ui: {
       init(api) { },
@@ -91,10 +104,13 @@ function cardTable(def) {
         if (!op.seated) mk(op.running && !def.joinRunning ? 'Watch (join next round)' : 'Sit down', 'join');
         else {
           if (!op.running) mk('Start round', 'start');
+          if (!op.running && op.bots) { mk('+ Bot', 'addbot'); if ((op.players || []).some(p => p.id < 0)) mk('− Bot', 'removebot'); }
           if (op.running && def.buttons) def.buttons(op, mk);
           mk('Leave table', 'leave');
         }
         b.appendChild(btns);
+        if (op.rules && !op.running && op.seated) { const rb = document.createElement('div'); rb.className = 'hint crules'; rb.innerHTML = '<b>House rules:</b> '; for (const r of op.rules) { const l = document.createElement('label'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = r.on; cb.onchange = () => api.send({ r: 'game', g: op.g, a: 'rule', k: r.k }); l.appendChild(cb); l.appendChild(document.createTextNode(' ' + r.label + '  ')); rb.appendChild(l); } b.appendChild(rb); }
+        else if (op.rules && op.rules.some(r => r.on)) { const rb = document.createElement('div'); rb.className = 'hint'; rb.textContent = 'Rules: ' + op.rules.filter(r => r.on).map(r => r.label).join(', '); b.appendChild(rb); }
         if (op.log && op.log.length) { const lg = document.createElement('div'); lg.className = 'hint clog'; lg.innerHTML = op.log.map(l => '• ' + esc(l)).join('<br>'); b.appendChild(lg); }
       },
     },
@@ -142,7 +158,7 @@ function tableMiddle(area, op, api, topEl, info, myTurn, onDrop, canDraw) {
   const deck = backEl(op.g === 'uno' ? 'unocard' : 'frcard'); deck.title = 'Draw a card'; const dc = document.createElement('span'); dc.className = 'deckcount'; dc.textContent = op.deck != null ? op.deck : ''; deck.appendChild(dc);
   if (myTurn && canDraw) { deck.classList.add('can'); deck.onclick = () => api.send({ r: 'game', g: op.g, a: 'draw' }); }
   const pile = document.createElement('div'); pile.className = 'cpile'; if (topEl) pile.appendChild(topEl); else pile.textContent = '–';
-  dropZone(pile, onDrop, myTurn);
+  dropZone(pile, onDrop, myTurn || op.jumpIn);
   const inf = document.createElement('div'); inf.className = 'cinfo'; inf.innerHTML = info || '';
   mid.appendChild(deck); mid.appendChild(pile); mid.appendChild(inf); area.appendChild(mid);
   return { pile, deck };
@@ -169,29 +185,43 @@ function advance(st, steps = 1) { const n = st.order.length; st.turn = ((st.turn
 export const uno = cardTable({
   id: 'uno', name: 'UNO', aliases: ['uno'], help: 'UNO: right-click the table to sit down, drag your card onto the pile',
   emptyPile: CUSTOM.uno_w, deckItem: CUSTOM.uno_deck, pileItem: card => unoItem(card), min: 2, max: 8,
+  rules: [['drawUntil', 'Draw until you can play'], ['stack', 'Stack +2/+4'], ['sevenZero', '7 = swap hands, 0 = pass hands on'], ['jumpIn', 'Jump-in (identical card out of turn)'], ['forcePlay', 'Drawn card must be played if possible']],
+  turnOf(g) { return g.st.order[g.st.turn]; },
   start(host, g, c) {
     const deck = unoDeck(); const hands = {}; for (const p of g.seats) hands[p] = deck.splice(0, 7);
     let first; do { first = deck.shift(); if (first.c === 'w') deck.push(first); } while (first.c === 'w');
-    const st = g.st = { running: true, deck, discard: [first], color: first.c, order: [...g.seats], turn: 0, dir: 1, hands, drew: false, log: [] };
+    const st = g.st = { running: true, deck, discard: [first], color: first.c, order: [...g.seats], turn: 0, dir: 1, hands, drew: false, penalty: 0, log: [], rules: { ...(g.rs || {}) } };
     if (first.v === 'rev') st.dir = -1;
     if (first.v === 'skip') advance(st);
     if (first.v === '+2') { drawCards(st, 2, st.order[0]); advance(st); }
-    g.setPile(host, first); g.log(c.name + ' started a new round.');
+    g.setPile(host, first); g.log(c.name + ' started a new round.' + (Object.values(st.rules).some(Boolean) ? ' House rules: ' + uno.rules.filter(r => st.rules[r[0]]).map(r => r[1]).join(', ') + '.' : ''));
   },
-  playable(st, card) { const top = st.discard[st.discard.length - 1]; return card.c === 'w' || card.c === st.color || card.v === top.v; },
+  playable(st, card) {
+    const top = st.discard[st.discard.length - 1];
+    if (st.penalty > 0) return card.v === '+4' || (card.v === '+2' && top.v === '+2');
+    return card.c === 'w' || card.c === st.color || card.v === top.v;
+  },
   action(host, g, c, m) {
-    const st = g.st; if (st.order[st.turn] !== c.id) { host.msg(c.id, 'It is not your turn.'); return; }
-    const hand = st.hands[c.id];
+    const st = g.st; const R = st.rules; const hand = st.hands[c.id]; if (!hand) return;
+    const myTurn = st.order[st.turn] === c.id;
+    if (m.a === 'play' && !myTurn && R.jumpIn) {
+      const top = st.discard[st.discard.length - 1]; const card = hand.find(k => k.id === m.card);
+      if (card && card.c !== 'w' && top.c === card.c && top.v === card.v && st.penalty === 0) { st.turn = st.order.indexOf(c.id); st.drew = false; g.log(c.name + ' jumps in!'); host.sayAt(c.x, c.y, 'Jump-in!', 'orange'); }
+    }
+    if (st.order[st.turn] !== c.id) { host.msg(c.id, 'It is not your turn.'); return; }
     if (m.a === 'draw') {
+      if (st.penalty > 0) { const n = st.penalty; drawCards(st, n, c.id); st.penalty = 0; g.log(c.name + ' draws ' + n + ' cards.'); advance(st); return; }
       if (st.drew) { host.msg(c.id, 'You already drew – play the card or pass.'); return; }
-      const [card] = drawCards(st, 1, c.id); st.drew = true; g.log(c.name + ' draws a card.');
-      if (!card || !uno.playable(st, card)) { advance(st); g.log(c.name + ' cannot play it – next player.'); }
+      let card, n = 0;
+      do { [card] = drawCards(st, 1, c.id); n++; } while (R.drawUntil && card && !uno.playable(st, card) && n < 40);
+      st.drew = true; g.log(c.name + ' draws ' + (n > 1 ? n + ' cards' : 'a card') + '.');
+      if (!card || !uno.playable(st, card)) { advance(st); g.log(c.name + ' cannot play – next player.'); }
       return;
     }
-    if (m.a === 'pass') { if (!st.drew) { host.msg(c.id, 'Draw a card first.'); return; } g.log(c.name + ' passes.'); advance(st); return; }
+    if (m.a === 'pass') { if (!st.drew) { host.msg(c.id, 'Draw a card first.'); return; } if (R.forcePlay) { const last = hand[hand.length - 1]; if (last && uno.playable(st, last)) { host.msg(c.id, 'House rule: you have to play the drawn card.'); return; } } g.log(c.name + ' passes.'); advance(st); return; }
     if (m.a === 'play') {
       const idx = hand.findIndex(k => k.id === m.card); if (idx < 0) return; const card = hand[idx];
-      if (!uno.playable(st, card)) { host.msg(c.id, 'You cannot play this card.'); return; }
+      if (!uno.playable(st, card)) { host.msg(c.id, st.penalty ? 'Stack a +2/+4 or draw ' + st.penalty + ' cards.' : 'You cannot play this card.'); return; }
       if (st.drew && idx !== hand.length - 1) { host.msg(c.id, 'After drawing you can only play the drawn card.'); return; }
       if (card.c === 'w' && !['r', 'b', 'g', 'y'].includes(m.color)) { host.msg(c.id, 'Choose a color.'); return; }
       hand.splice(idx, 1); st.discard.push(card); st.color = card.c === 'w' ? m.color : card.c;
@@ -199,34 +229,56 @@ export const uno = cardTable({
       let txt = c.name + ' plays ' + (card.c === 'w' ? '' : UNO_NAME[card.c] + ' ') + unoLabel(card.v) + (card.c === 'w' ? ' and wishes ' + UNO_NAME[st.color] : '') + '.';
       if (hand.length === 1) { host.sayAt(c.x, c.y, 'UNO!', 'yellow', c.name); txt += ' UNO!'; }
       if (!hand.length) { st.running = false; g.log(txt); host.sayAt(g.table[0] + 1, g.table[1], c.name + ' wins UNO!', 'green'); host.effect(g.table[0] + 1, g.table[1] + 1, 30); st.note = c.name + ' wins the round! Press "Start round" for a new one.'; return; }
+      if (R.sevenZero && card.v === '7' && st.order.length > 1) {
+        let t = st.order.includes(m.target) && m.target !== c.id ? m.target : st.order.filter(p => p !== c.id).sort((a, b) => st.hands[a].length - st.hands[b].length)[0];
+        [st.hands[c.id], st.hands[t]] = [st.hands[t], st.hands[c.id]]; txt += ' Swaps hands with ' + g.pname(host, t) + '.';
+      }
+      if (R.sevenZero && card.v === '0') { const o = st.order; const hs = o.map(p => st.hands[p]); o.forEach((p, i) => { st.hands[o[(i + st.dir + o.length) % o.length]] = hs[i]; }); txt += ' Everybody passes their hand on.'; }
       if (card.v === 'rev') { st.dir *= -1; if (st.order.length === 2) advance(st); }
       if (card.v === 'skip') advance(st);
-      if (card.v === '+2' || card.v === '+4') { advance(st); const victim = st.order[st.turn]; drawCards(st, card.v === '+2' ? 2 : 4, victim); txt += ' ' + g.pname(host, victim) + ' draws ' + card.v.slice(1) + ' and is skipped.'; }
+      if (card.v === '+2' || card.v === '+4') {
+        const n = card.v === '+2' ? 2 : 4;
+        if (R.stack) { st.penalty += n; advance(st); txt += ' ' + g.pname(host, st.order[st.turn]) + ' has to stack or draw ' + st.penalty + '.'; g.log(txt); st.drew = false; return; }
+        advance(st); const victim = st.order[st.turn]; drawCards(st, n, victim); txt += ' ' + g.pname(host, victim) + ' draws ' + n + ' and is skipped.';
+      }
       advance(st); g.log(txt); st.note = '';
     }
+  },
+  botMove(host, g, c) {
+    const st = g.st; const hand = st.hands[c.id]; if (!hand) return;
+    const best = () => {
+      const ok = hand.filter(k => uno.playable(st, k)); if (!ok.length) return null;
+      const score = k => (k.c === 'w' ? 0 : 10) + (k.c === st.color ? 5 : 0) + (['+2', 'skip', 'rev'].includes(k.v) ? 3 : 0) + (k.v === '+4' ? 1 : 0);
+      return ok.sort((a, b) => score(b) - score(a))[0];
+    };
+    const colorFor = () => { const cnt = { r: 0, b: 0, g: 0, y: 0 }; for (const k of hand) if (cnt[k.c] !== undefined) cnt[k.c]++; return Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]; };
+    let card = st.drew ? (uno.playable(st, hand[hand.length - 1]) ? hand[hand.length - 1] : null) : best();
+    if (!card) { if (!st.drew) { uno.action(host, g, c, { a: 'draw' }); if (st.running && st.order[st.turn] === c.id && st.drew) { const last = hand[hand.length - 1]; if (last && uno.playable(st, last)) uno.action(host, g, c, { a: 'play', card: last.id, color: colorFor() }); else uno.action(host, g, c, { a: 'pass' }); } } else uno.action(host, g, c, { a: 'pass' }); return; }
+    uno.action(host, g, c, { a: 'play', card: card.id, color: colorFor() });
   },
   onPlayerLeft(host, g, pid) { const st = g.st; delete st.hands[pid]; st.order = st.order.filter(p => p !== pid); if (st.order.length < 2) { st.running = false; st.note = 'Not enough players – round ended.'; } else st.turn %= st.order.length; },
   view(host, g, pid) {
     const st = g.st; if (!st) return {};
-    return { players: (st.running ? st.order : g.seats).map(p => ({ id: p, name: g.pname(host, p), extra: st.hands[p] ? st.hands[p].length + ' cards' : '' })), top: st.discard[st.discard.length - 1], color: st.color, turn: st.running ? st.order[st.turn] : null, dir: st.dir, hand: st.hands[pid] || [], drew: st.drew && st.order[st.turn] === pid, deck: st.deck.length };
+    return { players: (st.running ? st.order : g.seats).map(p => ({ id: p, name: g.pname(host, p), extra: st.hands[p] ? st.hands[p].length + ' cards' : '' })), top: st.discard[st.discard.length - 1], color: st.color, turn: st.running ? st.order[st.turn] : null, dir: st.dir, hand: st.hands[pid] || [], drew: st.drew && st.order[st.turn] === pid, deck: st.deck.length, penalty: st.penalty || 0, swap7: !!(st.rules && st.rules.sevenZero), jumpIn: !!(st.rules && st.rules.jumpIn) };
   },
   render(area, op, api) {
     const myTurn = op.running && op.turn === op.me;
     const play = async card => {
       let color; if (card.c === 'w') { color = await pickFrom(api, 'Choose a color:', ['r', 'b', 'g', 'y'].map(c => [c, UNO_NAME[c], UNO_CSS[c]])); if (!color) return; }
-      api.send({ r: 'game', g: 'uno', a: 'play', card: card.id, color });
+      let target; if (op.swap7 && card.v === '7') { const others = (op.players || []).filter(p => p.id !== op.me); target = await pickFrom(api, 'Swap hands with:', others.map(p => [p.id, p.name + ' (' + (p.extra || '') + ')'])); if (target === null) return; }
+      api.send({ r: 'game', g: 'uno', a: 'play', card: card.id, color, target });
     };
     if (op.top) {
-      tableMiddle(area, op, api, unoCardEl(op.top), `Color: <b style="color:${op.color === 'w' ? '#fff' : UNO_CSS[op.color]}">${UNO_NAME[op.color]}</b><br>Direction: ${op.dir === 1 ? '↻' : '↺'}<br>${op.drew ? 'Play the drawn card or pass.' : ''}`, myTurn, d => { const card = (op.hand || []).find(k => k.id === d.card); if (card) play(card); }, !op.drew);
+      tableMiddle(area, op, api, unoCardEl(op.top), `Color: <b style="color:${op.color === 'w' ? '#fff' : UNO_CSS[op.color]}">${UNO_NAME[op.color]}</b><br>Direction: ${op.dir === 1 ? '↻' : '↺'}<br>${op.penalty ? '<b style="color:#ff6060">Stack or draw ' + op.penalty + '!</b><br>' : ''}${op.drew ? 'Play the drawn card or pass.' : ''}`, myTurn, d => { const card = (op.hand || []).find(k => k.id === d.card); if (card) play(card); }, !op.drew);
     }
     if (op.hand && op.hand.length) {
       const hand = document.createElement('div'); hand.className = 'chand';
-      const top = op.top; const playable = c => c.c === 'w' || c.c === op.color || (top && c.v === top.v);
-      op.hand.forEach((card, i) => { const el = unoCardEl(card); const ok = myTurn && (!op.drew || i === op.hand.length - 1) && playable(card); if (myTurn && !ok) el.classList.add('dim'); draggable(el, { card: card.id }, ok); if (ok) el.ondblclick = () => play(card); hand.appendChild(el); });
+      const top = op.top; const playable = c => op.penalty ? (c.v === '+4' || (c.v === '+2' && top && top.v === '+2')) : (c.c === 'w' || c.c === op.color || (top && c.v === top.v));
+      op.hand.forEach((card, i) => { const el = unoCardEl(card); const jump = op.jumpIn && !myTurn && op.running && top && card.c !== 'w' && card.c === top.c && card.v === top.v && !op.penalty; const ok = jump || (myTurn && (!op.drew || i === op.hand.length - 1) && playable(card)); if (myTurn && !ok) el.classList.add('dim'); draggable(el, { card: card.id }, ok); if (ok) el.ondblclick = () => play(card); hand.appendChild(el); });
       area.appendChild(hand);
     }
   },
-  buttons(op, mk) { const my = op.turn === op.me; mk('Draw', 'draw', !my || op.drew); mk('Pass', 'pass', !my || !op.drew); },
+  buttons(op, mk) { const my = op.turn === op.me; mk(op.penalty ? 'Draw ' + op.penalty : 'Draw', 'draw', !my || (op.drew && !op.penalty)); mk('Pass', 'pass', !my || !op.drew); },
 });
 
 // =================== MAU MAU ===================
@@ -275,7 +327,7 @@ export const maumau = cardTable({
   onPlayerLeft(host, g, pid) { const st = g.st; delete st.hands[pid]; st.order = st.order.filter(p => p !== pid); if (st.order.length < 2) { st.running = false; st.note = 'Not enough players – round ended.'; } else st.turn %= st.order.length; },
   view(host, g, pid) {
     const st = g.st; if (!st) return {};
-    return { players: (st.running ? st.order : g.seats).map(p => ({ id: p, name: g.pname(host, p), extra: st.hands[p] ? st.hands[p].length + ' cards' : '' })), top: st.discard[st.discard.length - 1], suit: st.suit, penalty: st.penalty, turn: st.running ? st.order[st.turn] : null, hand: st.hands[pid] || [], drew: st.drew && st.order[st.turn] === pid, deck: st.deck.length };
+    return { players: (st.running ? st.order : g.seats).map(p => ({ id: p, name: g.pname(host, p), extra: st.hands[p] ? st.hands[p].length + ' cards' : '' })), top: st.discard[st.discard.length - 1], suit: st.suit, penalty: st.penalty, turn: st.running ? st.order[st.turn] : null, hand: st.hands[pid] || [], drew: st.drew && st.order[st.turn] === pid, deck: st.deck.length, penalty: st.penalty || 0, swap7: !!(st.rules && st.rules.sevenZero), jumpIn: !!(st.rules && st.rules.jumpIn) };
   },
   render(area, op, api) {
     const myTurn = op.running && op.turn === op.me;
