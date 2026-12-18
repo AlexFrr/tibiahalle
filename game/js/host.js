@@ -45,7 +45,7 @@ export class Host {
     this.emit({ t: 'fx', x: c.x, y: c.y, e: 11 });
     for (const g of this.games) g.onJoin && g.onJoin(this, c);
   }
-  sendSnap(pid) { this.emit({ t: 'snap', s: this.world.snapshot(), you: pid }, pid); }
+  sendSnap(pid) { this.world.settings.spots = this.games.filter(g => g.spawn).map(g => [g.id, g.spawn[0], g.spawn[1]]); this.emit({ t: 'snap', s: this.world.snapshot(), you: pid }, pid); }
   localJoin(name, outfit, sink) {
     const c = this.addPlayer(name, outfit, true); this.local = { pid: c.id, sink, name: c.name };
     this.join(c); return c.id;
@@ -210,7 +210,7 @@ export class Host {
         if (c.auto) { if (d < 4) for (const g of this.games) if (g.onSteer && g.onSteer(this, c, d)) break; return; }
         if (c.frozen) { this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, seq: m.seq }, pid); return; }
         const now = performance.now();
-        if (now < (c.nextMove || 0) - 90) { this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, seq: m.seq }, pid); return; }
+        if (now < (c.nextMove || 0) - Math.max(90, 2 * ((this.world.settings.stepMs || STEP_MS) * (c.spd || 1)))) { this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, seq: m.seq }, pid); return; }
         const nx = c.x + DXY[d][0], ny = c.y + DXY[d][1];
         for (const g of this.games) if (g.onBump && g.onBump(this, c, nx, ny, d)) break;
         let veto = false; for (const g of this.games) if (g.canStep && g.canStep(this, c, nx, ny) === false) { veto = true; break; }
@@ -298,7 +298,8 @@ export class Host {
       case 'pos': this.msg(c.id, `Your position: ${c.x}, ${c.y}, 7`, 'blue'); return;
       case 'roll': case 'wuerfel': case 'dice': { const n = 1 + Math.floor(Math.random() * 6); this.sayAt(c.x, c.y, c.name + ' rolled a ' + n + '.'); this.effect(c.x, c.y, 27); return; }
       case 'goto': { const g = this.gameByName(parts.join(' ')); if (!g || !g.spawn) { this.msg(c.id, 'Unknown game. /games lists all.', 'red'); return; } this.teleport(c.id, g.spawn[0], g.spawn[1]); if (g.help) this.msg(c.id, g.help, 'blue'); return; }
-      case 'tp': { const t = this.findPlayer(parts.join(' ')); if (!t) { this.msg(c.id, 'Player not found.', 'red'); return; } this.teleport(c.id, t.x, t.y); return; }
+      case 'tp': { if (parts.length === 2 && parts.every(v => /^\d+$/.test(v))) { const x = +parts[0], y = +parts[1]; const w = this.world; if (x < w.x0 || y < w.y0 || x >= w.x0 + w.w || y >= w.y0 + w.h) return; const p = this.freeSpot(x, y); if (!this.world.walkable(p[0], p[1])) { this.msg(c.id, 'You cannot go there.'); return; } this.teleport(c.id, p[0], p[1]); return; }
+        const t = this.findPlayer(parts.join(' ')); if (!t) { this.msg(c.id, 'Player not found.', 'red'); return; } this.teleport(c.id, t.x, t.y); return; }
       case 'bring': { if (needAdmin()) return; const t = this.findPlayer(parts.join(' ')); if (!t) { this.msg(c.id, 'Player not found.', 'red'); return; } this.teleport(t.id, c.x, c.y); return; }
       case 'admin': {
         if (!this.local || c.id !== this.local.pid) { this.msg(c.id, 'Only the host can make admins.', 'red'); return; }

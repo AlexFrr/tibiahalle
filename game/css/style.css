@@ -183,3 +183,26 @@ button.big { display: block; width: 100%; padding: 7px; margin: 6px 0; font-weig
 .hmwrap { display: flex; gap: 14px; align-items: center; } .hmword { display: flex; flex-wrap: wrap; gap: 4px; font: bold 22px Verdana, sans-serif; color: #fff; }
 .hmword span { min-width: 20px; border-bottom: 3px solid #e8c86a; text-align: center; } .hmword span.gap { border: none; min-width: 12px; }
 .hmkeys { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0; max-width: 460px; } .hmkeys button { width: 30px; padding: 3px 0; } .hmin { background: #111; color: #fff; border: 1px solid #555; padding: 3px; width: 220px; }
+/* ---- side columns (up to 3 left / 3 right) ---- */
+.col.side { width: 206px; background: #1a1a1a; overflow-y: auto; padding: 3px; flex: none; }
+#colL1, #colL2, #colL3 { border-right: 2px solid #000; } #colR2, #colR3 { border-left: 2px solid #000; }
+.col.side.off { display: none; }
+.col.side.dropok { outline: 2px dashed #e8c86a; outline-offset: -3px; }
+.mwin .mtitle { cursor: grab; user-select: none; } .mwin.folded > :not(.mtitle) { display: none; } .mwin.dragging { opacity: 0.4; }
+.mwin.dropbefore { box-shadow: 0 -3px 0 #e8c86a; }
+.mmhint { font-size: 9px; margin-top: 2px; }
+button.big { padding: 4px 10px; font-weight: bold; }
+#gamesTop { margin-bottom: 4px; }
+/* ---- games menu ---- */
+.gmwin { width: min(900px, 92vw); max-height: 86vh; display: flex; flex-direction: column; }
+.gmwin .wtitle { display: flex; gap: 8px; align-items: center; } .gmwin .wtitle input { flex: 1; max-width: 220px; background: #111; color: #fff; border: 1px solid #555; padding: 2px 5px; } .xbtn { margin-left: auto; }
+#gmGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; overflow-y: auto; padding: 6px; }
+.gmcard { background: linear-gradient(#2a2a2a, #1c1c1c); border: 1px solid #000; box-shadow: inset 0 0 0 1px #3a3a3a; border-radius: 4px; padding: 6px; text-align: center; }
+.gmcard:hover { box-shadow: inset 0 0 0 1px #e8c86a; }
+.gmcard .gmimg { width: 64px; height: 64px; margin: 2px auto 4px; display: flex; align-items: center; justify-content: center; background: radial-gradient(#3a3428, #1a1a1a 70%); border-radius: 50%; font-size: 34px; }
+.gmcard .gmimg canvas { width: 56px; height: 56px; image-rendering: pixelated; }
+.gmcard .gmname { color: #e8c86a; font-weight: bold; font-size: 12px; min-height: 30px; }
+.gmcard .gmbtns { display: flex; gap: 3px; justify-content: center; margin-top: 4px; } .gmcard .gmbtns button { padding: 2px 6px; font-size: 11px; }
+/* ---- big minimap window ---- */
+.fwin { position: fixed; left: 200px; top: 60px; z-index: 600; background: #1a1a1a; border: 2px solid #000; box-shadow: 0 4px 20px #000; padding: 0 6px 6px; }
+.fwin .mtitle { cursor: move; } #bigMapCv { display: block; image-rendering: pixelated; border: 1px solid #000; cursor: crosshair; }

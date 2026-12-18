@@ -36,6 +36,7 @@
 
 <!-- Game -->
 <div id="game" class="hidden">
+  <div class="col side" id="colL3" data-col="L3"></div><div class="col side" id="colL2" data-col="L2"></div><div class="col side" id="colL1" data-col="L1"></div>
   <div id="left">
     <canvas id="view"></canvas>
     <div id="console">
@@ -43,9 +44,9 @@
       <input id="chatin" placeholder="Press Enter to talk – /help for commands" maxlength="255">
     </div>
   </div>
-  <div id="side">
-    <div class="mwin"><div class="mtitle">Minimap <span class="mbtns"><button id="mmIn">+</button><button id="mmOut">−</button></span></div><canvas id="minimap" width="184" height="124"></canvas></div>
-    <div class="mwin"><div class="mtitle">Inventory</div>
+  <div id="side" class="col side" data-col="R1">
+    <div class="mwin" data-panel="minimap"><div class="mtitle">Minimap <span class="mbtns"><button id="mmIn" title="Zoom in">+</button><button id="mmOut" title="Zoom out">−</button><button id="mmSize" title="Bigger / smaller">⇕</button><button id="mmBig" title="Big map window">⛶</button></span></div><canvas id="minimap" width="184" height="124"></canvas><div class="hint mmhint">Click = walk · Alt+click = teleport</div></div>
+    <div class="mwin" data-panel="inventory"><div class="mtitle">Inventory</div>
       <div id="eq">
         <div class="slot" data-slot="neck"></div><div class="slot" data-slot="head"></div><div class="slot" data-slot="back"></div>
         <div class="slot" data-slot="left"></div><div class="slot" data-slot="body"></div><div class="slot" data-slot="right"></div>
@@ -54,13 +55,21 @@
       </div>
       <div class="btnrow"><button id="btnOutfit">Outfit</button><button id="btnCreative" class="hidden">Creative</button><button id="btnSettings">Settings</button></div>
     </div>
-    <div class="mwin"><div class="mtitle" id="contTitle">Backpack</div><div id="cont"></div></div>
-    <div class="mwin"><div class="mtitle">Players</div><div id="players"></div></div>
-    <div class="mwin"><div class="mtitle">Games</div><div id="games"></div></div>
-    <div class="mwin"><div class="mtitle">Connection</div><div id="connInfo"></div></div>
+    <div class="mwin" data-panel="backpack"><div class="mtitle" id="contTitle">Backpack</div><div id="cont"></div></div>
+    <div class="mwin" data-panel="players"><div class="mtitle">Players</div><div id="players"></div></div>
+    <div class="mwin" data-panel="games"><div class="mtitle">Games</div><div id="gamesTop"><button id="btnGamesMenu" class="big">🎮 Games menu</button> <label class="hint"><input type="checkbox" id="gamesListToggle"> list</label></div><div id="games"></div></div>
+    <div class="mwin" data-panel="connection"><div class="mtitle">Connection</div><div id="connInfo"></div></div>
   </div>
+  <div class="col side" id="colR2" data-col="R2"></div><div class="col side" id="colR3" data-col="R3"></div>
 </div>
 
+<!-- Games menu -->
+<div id="gamesMenu" class="overlay hidden"><div class="win gmwin">
+  <div class="wtitle">Games <input id="gmSearch" placeholder="Search…"> <button id="gmClose" class="xbtn">×</button></div>
+  <div id="gmGrid"></div>
+</div></div>
+<!-- Big minimap -->
+<div id="bigMap" class="fwin hidden"><div class="mtitle">Map <span class="mbtns"><button id="bmIn">+</button><button id="bmOut">−</button><button id="bmClose">×</button></span></div><canvas id="bigMapCv" width="560" height="440"></canvas><div class="hint">Click = walk · Alt+click = teleport · mouse wheel = zoom</div></div>
 <!-- Outfit window -->
 <div id="outfitWin" class="overlay hidden"><div class="win outfitwin">
   <div class="wtitle">Customise Character</div>
@@ -94,8 +103,13 @@
   <div class="wtitle">Settings</div>
   <label><input type="checkbox" data-set="showNames" checked> Show names and health bars</label>
   <label><input type="checkbox" data-set="showFps"> Show FPS</label>
+  <div class="sect">Layout (like Tibia)</div>
+  <label>Side columns left <select id="setColsL"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+  <label>Side columns right <select id="setColsR"><option>1</option><option>2</option><option>3</option></select></label>
+  <div class="help">Drag a window by its title bar into another column. Click the title to fold it in/out.</div>
+  <button id="setLayoutReset">Reset layout</button>
   <div class="sect">Admin (affects everyone)</div>
-  <label>Walking speed <input type="range" id="setSpeed" min="120" max="600" step="10"> <span id="setSpeedV"></span> ms per step</label>
+  <label>Walking speed <input type="range" id="setSpeed" min="80" max="600" step="10"> <span id="setSpeedV"></span> ms per step</label>
   <label><input type="checkbox" id="setTibiaRange"> Tibia rules: must stand next to items/players to move or push them</label>
   <div class="sect">Controls</div>
   <div class="help">Walk: arrow keys / WASD, diagonals Q E Z C or numpad · Left-click a field = walk there<br>

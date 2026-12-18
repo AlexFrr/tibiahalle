@@ -55,7 +55,7 @@ export class World {
       case 'tile': { this.tiles.set(op.x + ',' + op.y, op.items.map(e => ({ ...e }))); for (const e of op.items) this.nextUid = Math.max(this.nextUid, e.u + 1); return true; }
       case 'join': this.creatures.set(op.c.id, { ...op.c }); return true;
       case 'leave': this.creatures.delete(op.id); return true;
-      case 'step': { const c = this.creatures.get(op.id); if (!c) return false; c.walk = { fx: c.x, fy: c.y, start: performance.now(), dur: op.dur }; c.x = op.x; c.y = op.y; c.dir = op.dir; return true; }
+      case 'step': { const c = this.creatures.get(op.id); if (!c) return false; const now = performance.now(); let start = now, prev = null; const w = c.walk; if (w && Math.abs(w.fx - c.x) <= 1 && Math.abs(w.fy - c.y) <= 1) { const end = w.start + w.dur; if (end > now - 25 && end - now < (op.dur || 200)) { start = end; if (end > now) prev = { fx: w.fx, fy: w.fy, start: w.start, dur: w.dur }; } } c.walk = { fx: c.x, fy: c.y, start, dur: op.dur, prev }; c.x = op.x; c.y = op.y; c.dir = op.dir; return true; }
       case 'pos': { const c = this.creatures.get(op.id); if (!c) return false; c.x = op.x; c.y = op.y; c.walk = null; if (op.dir !== undefined) c.dir = op.dir; return true; }
       case 'turn': { const c = this.creatures.get(op.id); if (c) c.dir = op.dir; return true; }
       case 'outfit': { const c = this.creatures.get(op.id); if (c) { c.outfit = op.outfit; if (op.name) c.name = op.name; } return true; }

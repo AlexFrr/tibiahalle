@@ -57,7 +57,7 @@ export class Client {
     if (this.texts.length > 30) this.texts.shift();
   }
   // ---------- own movement ----------
-  canStepNow() { const c = this.my; if (!c) return false; const w = c.walk; if (!w) return true; return performance.now() >= w.start + w.dur - 30; }
+  canStepNow() { const c = this.my; if (!c) return false; const w = c.walk; if (!w) return true; return performance.now() >= w.start + w.dur - 8; }
   stepDur(d) { const base = (this.world.settings.stepMs || STEP_MS) * ((this.my && this.my.spd) || 1); return d < 4 ? base : Math.round(base * (this.world.settings.diagonalFactor || 1.5)); }
   tryStep(d) {
     const c = this.my; if (!c) return false;
@@ -99,7 +99,9 @@ export class Client {
   // ---------- camera ----------
   creaturePos(c, now) {
     let x = c.x * TILE, y = c.y * TILE;
-    if (c.walk) { const p = (now - c.walk.start) / c.walk.dur; if (p >= 1) c.walk = null; else { x = (c.walk.fx + (c.x - c.walk.fx) * p) * TILE; y = (c.walk.fy + (c.y - c.walk.fy) * p) * TILE; } }
+    if (c.walk) { const w = c.walk;
+      if (now < w.start && w.prev) { const q = Math.max(0, Math.min(1, (now - w.prev.start) / w.prev.dur)); x = (w.prev.fx + (w.fx - w.prev.fx) * q) * TILE; y = (w.prev.fy + (w.fy - w.prev.fy) * q) * TILE; }
+      else { const p = Math.max(0, (now - w.start) / w.dur); if (p >= 1) c.walk = null; else { x = (w.fx + (c.x - w.fx) * p) * TILE; y = (w.fy + (c.y - w.fy) * p) * TILE; } } }
     return [Math.round(x), Math.round(y)];
   }
   camera(now) { const c = this.my; if (!c) return [0, 0]; const [x, y] = this.creaturePos(c, now); return [x - Math.floor(VIEW_W / 2) * TILE, y - Math.floor(VIEW_H / 2) * TILE]; }
@@ -146,6 +148,7 @@ export class Client {
       } else { const cs = byTile.get(x + ',' + y); if (cs) for (const c of cs) this.drawCreature(ctx, c, now, ox, oy, 0); }
     }
     this.effects = this.effects.filter(e => { const f = Math.floor((now - e.start) / 100); return th.drawEffect(ctx, e.e, e.x * TILE + ox, e.y * TILE + oy, f); });
+    if (this.mouse) { const r = this.canvas.getBoundingClientRect(); const mx = this.mouse[0] - r.left, my = this.mouse[1] - r.top; this.hover = (mx >= 0 && my >= 0 && mx < r.width && my < r.height && this.inView(mx, my)) ? this.screenToTile(mx, my) : null; }
     if (this.hover && !this.ui.modalOpen()) { ctx.strokeStyle = this.drag && this.drag.moved ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1; ctx.strokeRect(this.hover[0] * TILE + ox + 0.5, this.hover[1] * TILE + oy + 0.5, 31, 31); }
     this.present(now);
   }
@@ -153,7 +156,7 @@ export class Client {
     const [px, py] = this.creaturePos(c, now); const o = c.outfit; if (!o) return;
     if (o.item) { this.things.drawItem(ctx, o.item, px + ox - elev, py + oy - elev, c.x, c.y, 1, now); if (c.id === this.me) this.nameTags.push({ c, x: px + ox + TILE / 2 - elev, y: py + oy - elev, mine: true }); return; }
     let walking = false, frame = 0;
-    if (c.walk) { walking = true; const nf = this.things.walkFrames(o.mount || o.type); const p = Math.min(0.999, (now - c.walk.start) / c.walk.dur); frame = nf > 1 ? 1 + Math.floor(p * (nf - 1)) % (nf - 1) : 0; }
+    if (c.walk) { walking = true; const nf = this.things.walkFrames(o.mount || o.type); const p = Math.max(0, Math.min(0.999, (now - (c.walk.start > now && c.walk.prev ? c.walk.prev.start : c.walk.start)) / c.walk.dur)); frame = nf > 1 ? 1 + Math.floor(p * (nf - 1)) % (nf - 1) : 0; }
     let img = this.things.outfitCanvas(o, c.dir, walking, frame); if (!img) img = this.things.outfitCanvas({ ...o, type: 128, mount: 0 }, c.dir, walking, frame % 3); if (!img) return;
     const [dx, dy] = img._disp;
     const bx = px + ox + TILE - img.width - dx - elev, by = py + oy + TILE - img.height - dy - elev;

@@ -2,7 +2,8 @@ import { parseDat, SprFile, Things, loadBinary, loadJSON, outfitColor } from './
 import { World } from './world.js';
 import { Host, SLOTS, STEP_MS } from './host.js';
 import { Client } from './client.js';
-import { registerCustom } from './custom.js';
+import { registerCustom, CUSTOM, frItem, chessId } from './custom.js';
+import { Panels } from './panels.js';
 import { BitmapFont, loadImage } from './font.js';
 import { Minimap } from './minimap.js';
 import { Modern } from './modern/assets.js';
@@ -126,7 +127,11 @@ function setupModals() {
   $('setSpeed').oninput = () => { $('setSpeedV').textContent = $('setSpeed').value; };
   $('setSpeed').onchange = () => client && client.send({ r: 'say', text: '/speed ' + $('setSpeed').value });
   $('setTibiaRange').onchange = () => client && client.send({ r: 'say', text: '/tibiarange' });
+  panels = new Panels(store); const cc = panels.counts(); $('setColsL').value = cc.L; $('setColsR').value = cc.R;
+  $('setColsL').onchange = $('setColsR').onchange = () => panels.setCounts(+$('setColsL').value, +$('setColsR').value);
+  $('setLayoutReset').onclick = () => { panels.reset(); $('setColsL').value = 0; $('setColsR').value = 1; };
 }
+let panels = null;
 function openSettings() {
   const st = client ? client.world.settings : {}; $('setSpeed').value = st.stepMs || STEP_MS; $('setSpeedV').textContent = $('setSpeed').value; $('setTibiaRange').checked = !!st.tibiaRange;
   $('setSpeed').disabled = $('setTibiaRange').disabled = !amAdmin(); $('settingsWin').classList.remove('hidden');
@@ -176,8 +181,8 @@ function uiApi() { return { client, things, names, $, send: m => client.send(m),
 function amAdmin() { const c = client && client.my; return !!(c && c.admin); }
 function renderPlayers() { const el = $('players'); el.innerHTML = ''; for (const c of client.world.creatures.values()) { const d = document.createElement('div'); d.textContent = c.name + (c.admin ? ' ★' : ''); d.style.color = c.id === client.me ? '#7CFC00' : '#ddd'; el.appendChild(d); } }
 function renderGames() {
-  const el = $('games'); el.innerHTML = '';
-  for (const g of [...gamesMeta].sort((a, b) => a.name.localeCompare(b.name))) {
+  const el = $('games'); el.innerHTML = ''; if ($('gamesMenu') && !$('gamesMenu').classList.contains('hidden')) renderGamesMenu();
+  if (store.get('gamesList')) for (const g of [...gamesMeta].sort((a, b) => a.name.localeCompare(b.name))) {
     const r = document.createElement('div'); r.className = 'game-row';
     const s = document.createElement('span'); s.textContent = g.name; s.title = g.help || g.name; r.appendChild(s);
     if (g.window) { const b = document.createElement('button'); b.textContent = 'Open'; b.title = 'Open the ' + g.name + ' window (play from anywhere)'; b.onclick = () => openGameWindow(g); r.appendChild(b); }
@@ -199,6 +204,64 @@ function renderGames() {
   const lb = document.createElement('div'); lb.className = 'hint'; lb.textContent = 'Ludo bots: ';
   for (const [c, n, col] of [['red', 'R', '#e02424'], ['blue', 'B', '#1f6fe0'], ['green', 'G', '#1fae3a'], ['yellow', 'Y', '#d8b01a']]) { const b = document.createElement('button'); b.textContent = n; b.title = 'Toggle a computer player for ' + c; const on = (st.ludoBots || []).includes(c[0]); b.style.background = on ? col : ''; b.style.color = on ? '#fff' : ''; b.onclick = () => client.send({ r: 'say', text: '/ludo bot ' + c }); lb.appendChild(b); }
   el.appendChild(lb);
+}
+// ---- games menu (grid with pictures) ----
+const GAME_EMOJI = { battleship: '🚢', hangman: '🪢', quiz: '❓', maze: '🌀', race: '🏁', prophunt: '👻', tag: '🏃', duel: '⚔️', poker: '🃏' };
+function gameIconId(id) {
+  const m = { ludo: ids.ludo_r, schach: chessId('marble', true, 5), reversi: ids.reversi_a, muehle: CUSTOM.mill_white, ttt: CUSTOM.ttt_x, c4: CUSTOM.c4_red, '4gewinnt': CUSTOM.c4_red,
+    dame: CUSTOM.dame_rk, gomoku: ids.pearl_b, memory: CUSTOM.mem_back, mines: CUSTOM.mine_bomb, bomber: CUSTOM.bomb, fussball: ids.football, uno: CUSTOM.uno_deck,
+    maumau: frItem({ s: 'h', r: 'A' }), schwimmen: frItem({ s: 'c', r: 'K' }), blackjack: frItem({ s: 's', r: 'A' }), poker: frItem({ s: 'd', r: 'A' }), skipbo: frItem(null), phase10: frItem({ s: 'h', r: '10' }),
+    kniffel: ids.die1 + 4, fishing: 3578, snake: CUSTOM.trail0, duel: 3264 };
+  return m[id];
+}
+const _iconCache = new Map();
+function gameIcon(id, size = 32) {
+  const k = id + ':' + size; if (_iconCache.has(k)) return _iconCache.get(k);
+  let cv = null; const iid = gameIconId(id);
+  if (iid) { try { const img = things.itemIcon(iid, 1); if (img) { cv = document.createElement('canvas'); cv.width = cv.height = size; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; const w = img.width || 32, h = img.height || 32; const sc = size / Math.max(w, h); x.drawImage(img, (size - w * sc) / 2, (size - h * sc) / 2, w * sc, h * sc); } } catch (e) { cv = null; } }
+  const r = cv ? { cv } : { emoji: GAME_EMOJI[id] || '🎲' }; _iconCache.set(k, r); return r;
+}
+function openGamesMenu() { $('gamesMenu').classList.remove('hidden'); $('gmSearch').value = ''; renderGamesMenu(); }
+function renderGamesMenu() {
+  const grid = $('gmGrid'); grid.innerHTML = ''; const q = ($('gmSearch').value || '').toLowerCase();
+  const head = document.createElement('div'); head.className = 'gmhead'; head.style.gridColumn = '1 / -1';
+  if (amAdmin()) {
+    const b = document.createElement('button'); b.textContent = 'Reset all games'; b.onclick = () => ui.confirm('Reset ALL games?').then(ok => ok && client.send({ r: 'say', text: '/reset all' })); head.appendChild(b);
+    const f = document.createElement('button'); f.textContent = 'Figures…'; f.onclick = openFiguresWindow; head.appendChild(f);
+  }
+  const lab = document.createElement('label'); lab.className = 'hint'; lab.innerHTML = `<input type="checkbox" ${store.get('gamesList') ? 'checked' : ''}> show the compact game list (Go/Reset) in the side panel`;
+  lab.querySelector('input').onchange = e => { store.set('gamesList', e.target.checked); $('gamesListToggle').checked = e.target.checked; renderGames(); }; head.appendChild(lab);
+  grid.appendChild(head);
+  for (const g of [...gamesMeta].sort((a, b) => a.name.localeCompare(b.name))) {
+    if (q && !g.name.toLowerCase().includes(q)) continue;
+    const c = document.createElement('div'); c.className = 'gmcard'; c.title = g.help || g.name;
+    const im = document.createElement('div'); im.className = 'gmimg'; const ic = gameIcon(g.id, 64); if (ic.cv) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; cv.getContext('2d').drawImage(ic.cv, 0, 0); im.appendChild(cv); } else im.textContent = ic.emoji; c.appendChild(im);
+    const n = document.createElement('div'); n.className = 'gmname'; n.textContent = g.name; c.appendChild(n);
+    const bs = document.createElement('div'); bs.className = 'gmbtns';
+    if (g.window) { const b = document.createElement('button'); b.textContent = 'Open'; b.title = 'Play from anywhere'; b.onclick = () => { $('gamesMenu').classList.add('hidden'); openGameWindow(g); }; bs.appendChild(b); }
+    const b = document.createElement('button'); b.textContent = 'Go'; b.title = 'Teleport there'; b.onclick = () => { $('gamesMenu').classList.add('hidden'); client.send({ r: 'say', text: '/goto ' + g.id }); }; bs.appendChild(b);
+    if (amAdmin() && g.reset) { const b2 = document.createElement('button'); b2.textContent = 'Reset'; b2.onclick = () => ui.confirm('Reset ' + g.name + '?').then(ok => ok && client.send({ r: 'say', text: '/reset ' + g.id })); bs.appendChild(b2); }
+    c.appendChild(bs);
+    im.style.cursor = 'pointer'; im.onclick = () => { $('gamesMenu').classList.add('hidden'); if (g.window) openGameWindow(g); else client.send({ r: 'say', text: '/goto ' + g.id }); };
+    grid.appendChild(c);
+  }
+}
+function setupMinimapIcons() {
+  const upd = () => { const sp = (client.world.settings && client.world.settings.spots) || []; const list = []; for (const [id, x, y] of sp) { const ic = gameIcon(id, 32); list.push({ x, y, cv: ic.cv, emoji: ic.emoji }); } minimap.icons = list; if (bigMap) bigMap.icons = list; };
+  setInterval(upd, 2000); upd();
+}
+let bigMap = null;
+function setupBigMap() {
+  bigMap = new Minimap($('bigMapCv'), client); bigMap.shared = minimap; bigMap.zoom = 2;
+  const w = $('bigMap'); const pos = store.get('bigMapPos'); if (pos) { w.style.left = pos[0] + 'px'; w.style.top = pos[1] + 'px'; }
+  setInterval(() => { if (!w.classList.contains('hidden')) bigMap.draw(); }, 100);
+  $('mmBig').onclick = () => w.classList.toggle('hidden'); $('bmClose').onclick = () => w.classList.add('hidden');
+  $('bmIn').onclick = () => bigMap.setZoom(bigMap.zoom * 2); $('bmOut').onclick = () => bigMap.setZoom(bigMap.zoom / 2);
+  const t = w.querySelector('.mtitle'); t.addEventListener('mousedown', e => { if (e.target.closest('button')) return; const sx = e.clientX - w.offsetLeft, sy = e.clientY - w.offsetTop;
+    const mv = ev => { w.style.left = Math.max(0, ev.clientX - sx) + 'px'; w.style.top = Math.max(0, ev.clientY - sy) + 'px'; }; const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); store.set('bigMapPos', [w.offsetLeft, w.offsetTop]); };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up); e.preventDefault(); });
+  const sizes = [124, 184, 260]; const applySize = () => { const i = store.get('mmSize') || 0; $('minimap').height = sizes[i % 3]; }; applySize();
+  $('mmSize').onclick = () => { store.set('mmSize', ((store.get('mmSize') || 0) + 1) % 3); applySize(); };
 }
 function openGameWindow(g) {
   if (g.window === 'table') { client.send({ r: 'game', g: g.id, a: 'view' }); return; }
@@ -308,7 +371,10 @@ function enterGame(sendFn) {
   allGamesList = allGames(); gamesMeta = allGamesList.map(g => ({ id: g.id, name: g.name, help: g.help, reset: !g.noReset, window: g.isCards ? 'table' : g.mapWindow ? 'map' : null }));
   client.onTileChange(() => { if (mapWin) { clearTimeout(window._mwT); window._mwT = setTimeout(drawMapWindow, 30); } });
   modern.request = (kind, id) => client.send({ r: 'asset', kind, id });
-  minimap = new Minimap($('minimap'), client); setInterval(() => minimap.draw(), 100);
+  minimap = new Minimap($('minimap'), client); setInterval(() => minimap.draw(), 100); setupBigMap(); setupMinimapIcons();
+  $('btnGamesMenu').onclick = openGamesMenu; $('gmClose').onclick = () => $('gamesMenu').classList.add('hidden'); $('gmSearch').oninput = renderGamesMenu; $('gmSearch').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') $('gamesMenu').classList.add('hidden'); });
+  $('gamesMenu').addEventListener('mousedown', e => { if (e.target.id === 'gamesMenu') $('gamesMenu').classList.add('hidden'); });
+  $('gamesListToggle').checked = !!store.get('gamesList'); $('gamesListToggle').onchange = e => { store.set('gamesList', e.target.checked); renderGames(); e.target.blur(); };
   $('mmIn').onclick = () => minimap.setZoom(minimap.zoom * 2); $('mmOut').onclick = () => minimap.setZoom(minimap.zoom / 2);
   $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.value; if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.target.blur(); e.preventDefault(); } if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });
   $('btnOutfit').onclick = () => openOutfitWindow(o => client.send({ r: 'outfit', outfit: o }));
