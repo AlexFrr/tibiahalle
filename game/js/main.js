@@ -518,7 +518,7 @@ async function restartForUpdate(sha) {
   if (typeof require !== 'function') { setTimeout(() => location.reload(), 300); return; }
   try {
     const cp = require('child_process'); const env = { ...process.env, TH_AUTO: JSON.stringify(updateTarget) }; delete env.TH_SHOT; if (sha) { env.TH_RAW = 'https://raw.githubusercontent.com/' + REPO + '/' + sha; env.TH_ZIP = 'https://codeload.github.com/' + REPO + '/zip/' + sha; } else { delete env.TH_RAW; delete env.TH_ZIP; }
-    cp.spawn(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, window._relaunchArgs || [], { detached: true, stdio: 'ignore', env }).unref();
+    cp.spawn(process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE || process.execPath, window._relaunchArgs || [], { detached: true, stdio: 'ignore', env }).unref();
   } catch (e) { ui.alert('Automatic restart failed – please close and start the game again. (' + e.message + ')'); return; }
   setTimeout(() => window.close(), 400);
 }
