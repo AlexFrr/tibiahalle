@@ -95,3 +95,25 @@ button.big { display: block; width: 100%; padding: 7px; margin: 6px 0; font-weig
 .unopick { position: absolute; inset: 30px 8px 8px; background: rgba(0,0,0,.85); display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; }
 .unopick button { width: 140px; color: #fff; text-shadow: 1px 1px #000; }
 #gwBody { position: relative; }
+/* card tables */
+.cplayers { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 11px; } .cplayers .turn { color: #7CFC00; font-weight: bold; } .cplayers .out { color: #777; text-decoration: line-through; } .cplayers i { color: #b9a46a; font-style: normal; }
+.carea { margin-top: 6px; }
+.cmid { display: flex; gap: 16px; align-items: center; margin: 6px 0 8px; }
+.cpile { min-width: 60px; min-height: 86px; border: 2px dashed #555; border-radius: 9px; display: flex; align-items: center; justify-content: center; padding: 2px; }
+.cpile.dropzone { border-color: #8a7340; } .cpile.over, .frcard.over { border-color: #7CFC00 !important; box-shadow: 0 0 10px #7CFC00; }
+.cinfo { font-size: 11px; line-height: 1.6; }
+.chand { display: flex; flex-wrap: wrap; gap: 4px; max-width: 720px; margin: 3px 0; }
+.chand.small { gap: 2px; }
+.deckcount { position: absolute; bottom: 3px; right: 5px; font-size: 10px; color: #fff; text-shadow: 1px 1px #000; }
+.unocard.back, .frcard.back { background: repeating-linear-gradient(45deg, #2b3d8f 0 6px, #22327a 6px 12px) !important; border-color: #d8b44a; }
+.frcard { width: 52px; height: 76px; border-radius: 6px; background: #fdfdf8; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, 2px 3px 6px rgba(0,0,0,.6); position: relative; color: #111; font-weight: bold; font-family: Georgia, "Segoe UI Symbol", serif; }
+.frcard.red { color: #c81414; }
+.frcard .tl { position: absolute; left: 3px; top: 2px; font-size: 11px; line-height: 11px; text-align: center; }
+.frcard .br { position: absolute; right: 4px; bottom: 2px; font-size: 11px; transform: rotate(180deg); }
+.frcard .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+.frcard.small { width: 36px; height: 52px; } .frcard.small .mid { font-size: 18px; } .frcard.small .br { display: none; }
+.frcard.can, .unocard.can { cursor: grab; } .frcard.can:hover, .unocard.can:hover { transform: translateY(-6px); box-shadow: 0 0 0 2px #e8c86a, 2px 6px 10px rgba(0,0,0,.6); }
+.dragging { opacity: .4; }
+.cnote { margin: 6px 0; } .clog { margin-top: 6px; } .redtxt { color: #ff5a5a; }
+.swimtable { margin-bottom: 6px; } .reveal > div { margin: 4px 0; } .bjhand { padding: 2px 4px; } .turnhand { background: rgba(124,252,0,.08); outline: 1px solid #4a7a20; }
+.frcard.dim, .unocard.dim { filter: brightness(.55); }

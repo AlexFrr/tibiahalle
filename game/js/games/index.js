@@ -2,6 +2,6 @@
 import ludo from './ludo.js';
 import boards from './boards.js';
 import football from './football.js';
-import uno from './uno.js';
+import cards from './cards.js';
 import extra from './extra.js';
-export default function allGames() { return [ludo, ...boards, football, uno, ...extra]; }
+export default function allGames() { return [ludo, ...boards, football, ...cards, ...extra]; }

@@ -7,7 +7,6 @@ import { BitmapFont, loadImage } from './font.js';
 import { Minimap } from './minimap.js';
 import { hostPeer, hostWS, hostBC, joinPeer, joinWS, joinBC, makeRoomCode, localIPs } from './net.js';
 import allGames from './games/index.js';
-import { SKINS } from './games/ludo.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -157,10 +156,19 @@ function renderGames() {
   if (amAdmin()) { const b = document.createElement('button'); b.textContent = 'Reset all games'; b.style.marginTop = '4px'; b.onclick = () => ui.confirm('Reset ALL games?').then(ok => ok && client.send({ r: 'say', text: '/reset all' })); el.appendChild(b); }
   const st = client.world.settings;
   const lr = document.createElement('div'); lr.style.marginTop = '6px';
-  lr.innerHTML = `<label class="hint"><input type="checkbox" id="ludoAuto" ${st.ludoAuto ? 'checked' : ''}> Ludo: auto-move</label><label class="hint">Ludo figures <select id="ludoSkin">${SKINS.map(s => `<option value="${s.id}" ${st.ludoSkin === s.id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>`;
+  lr.innerHTML = `<label class="hint"><input type="checkbox" id="ludoAuto" ${st.ludoAuto ? 'checked' : ''}> Ludo: auto-move</label>`;
   el.appendChild(lr);
   $('ludoAuto').onchange = e => { client.send({ r: 'say', text: '/ludo auto ' + (e.target.checked ? 'on' : 'off') }); e.target.blur(); };
-  $('ludoSkin').onchange = e => { client.send({ r: 'say', text: '/ludo skin ' + e.target.value }); e.target.blur(); };
+  // figure sets
+  const fs = document.createElement('div'); fs.className = 'figsets';
+  for (const g of allGamesList) {
+    const sets = st['skins_' + g.id]; if (!sets || sets.length < 2) continue;
+    const row = document.createElement('label'); row.className = 'hint'; row.textContent = g.name + ' ';
+    const sel = document.createElement('select'); sel.innerHTML = sets.map(s => `<option value="${s.id}" ${st['skin_' + g.id] === s.id ? 'selected' : ''}>${s.name}</option>`).join('');
+    sel.onchange = () => { client.send({ r: 'say', text: '/skin ' + g.id + ' ' + sel.value }); sel.blur(); };
+    row.appendChild(sel); fs.appendChild(row);
+  }
+  if (fs.children.length) { const h = document.createElement('div'); h.className = 'sect'; h.style.margin = '6px 0 2px'; h.textContent = 'Figures'; el.appendChild(h); el.appendChild(fs); }
 }
 function itemCanvas(it) { const cv = document.createElement('canvas'); cv.width = cv.height = 32; cv.getContext('2d').drawImage(things.itemIcon(it.id, it.n), 0, 0); return cv; }
 function fillCell(el, it, from) {

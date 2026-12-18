@@ -7,7 +7,7 @@ let BALL_START, GOAL_N, GOAL_S, FIELD;
 
 const game = {
   id: 'fussball', name: 'Football', aliases: ['fußball', 'football', 'soccer'], area: SRC.FIELD, spawn: SRC.SPAWN,
-  score: { n: 0, s: 0 }, ballUid: null, moving: false, actions: {},
+  score: { n: 0, s: 0 }, ballUid: null, moving: false, actions: {}, help: 'Football: walk into the ball = short pass (1-2 fields), right-click the ball = long shot (4 fields)',
   setup(host) {
     const d = (host.layout.fussball || {}).d || [0, 0];
     BALL_START = shiftPt(SRC.BALL, d); FIELD = shiftRect(SRC.FIELD, d); GOAL_N = SRC.GOAL_N.map(p => shiftPt(p, d)); GOAL_S = SRC.GOAL_S.map(p => shiftPt(p, d));
@@ -46,9 +46,9 @@ const game = {
   },
   onBump(host, c, nx, ny, d) {
     const t = host.world.tile(nx, ny); if (!t || !t.some(i => i.u === this.ballUid)) return false;
-    this.kick(host, c, d, 3 + Math.floor(Math.random() * 3)); return true;
+    this.kick(host, c, d, 1 + Math.floor(Math.random() * 2)); return true;
   },
-  onStep(host, c, x, y) { const t = host.world.tile(x, y); if (t && t.some(i => i.u === this.ballUid)) this.kick(host, c, c.dir, 2); },
-  onUse(host, c, it) { if (it.u !== this.ballUid) return false; const f = host.world.findItem(it.u); const dx = Math.sign(f.x - c.x), dy = Math.sign(f.y - c.y); const d = DXY.findIndex(v => v[0] === dx && v[1] === dy); if (d >= 0) this.kick(host, c, d, 6); return true; },
+  onStep(host, c, x, y) { const t = host.world.tile(x, y); if (t && t.some(i => i.u === this.ballUid)) this.kick(host, c, c.dir, 1); },
+  onUse(host, c, it) { if (it.u !== this.ballUid) return false; const f = host.world.findItem(it.u); const dx = Math.sign(f.x - c.x), dy = Math.sign(f.y - c.y); const d = DXY.findIndex(v => v[0] === dx && v[1] === dy); if (d >= 0) this.kick(host, c, d, 4); return true; },
 };
 export default game;

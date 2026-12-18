@@ -226,14 +226,14 @@ export class Client {
       if (e.button === 2 && e.ctrlKey) { const it = this.world.topUsable(x, y); if (it) this.send({ r: 'use', u: it.u, x, y, alt: true }); return; }
       if (e.button === 2) { this.useAt(x, y); return; }
       if (e.button !== 0) return;
-      if (e.shiftKey) { this.look(x, y); return; }
-      const it = this.world.topMovable(x, y); const cr = this.world.creatureAt(x, y);
-      if (cr && cr.id !== this.me && !e.ctrlKey) this.startDrag({ kind: 'creature', creature: cr.id, x, y }, e);
-      else this.startDrag({ kind: 'map', item: it, x, y, ctrlClick: e.ctrlKey }, e);
+      const it = this.world.topMovable(x, y);
+      if (e.shiftKey && !it) { this.look(x, y); return; } const cr = this.world.creatureAt(x, y);
+      if (cr && cr.id !== this.me && !e.ctrlKey && !e.shiftKey) this.startDrag({ kind: 'creature', creature: cr.id, x, y }, e);
+      else this.startDrag({ kind: 'map', item: it, x, y, ctrlClick: e.ctrlKey, lookClick: e.shiftKey }, e);
     });
     document.addEventListener('mouseup', e => {
       if (e.button !== 0 || !this.drag) return; const d = this.drag; this.drag = null; this.setCursor('');
-      if (!d.moved) { if (d.ctrlClick) this.useAt(d.x, d.y); else if (d.kind === 'map' || d.kind === 'creature') this.walkTo(d.x, d.y); else if (d.onClick) d.onClick(e); return; }
+      if (!d.moved) { if (d.lookClick) this.look(d.x, d.y); else if (d.ctrlClick) this.useAt(d.x, d.y); else if (d.kind === 'map' || d.kind === 'creature') this.walkTo(d.x, d.y); else if (d.onClick) d.onClick(e); return; }
       const target = this.ui.dropTarget(e) || this.mapTarget(e);
       if (!target) return;
       if (d.kind === 'creature') { if (target.k === 'map') this.send({ r: 'push', id: d.creature, x: target.x, y: target.y }); return; }

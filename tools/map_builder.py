@@ -19,7 +19,7 @@ def ground(x, y, sid):
     t = M.setdefault((x, y), []);
     if t and attr(t[0]).get('ground'): t[0] = sid
     else: t.insert(0, sid)
-MOVABLE_OK = set(range(2626, 2638)) | {10017, 1990, 2112, 5080, 11255, 6506, 6510, 6511, 8706, 7172}
+MOVABLE_OK = set(range(2626, 2638)) | {10017}
 def add(x, y, sid, text=None):
     t = M.setdefault((x, y), []); t.append(sid)
     e = {}
@@ -136,9 +136,9 @@ MIDY = Y0 + 25
 wall_line(BX0, MIDY, HALL_W, MIDY, 'marble wall'); wall_line(HALL_E, MIDY, BX1, MIDY, 'marble wall')
 # Türen
 ENT = (X0 + 40, BY1)
-for dx in (-1, 0, 1): DOORS[(ENT[0] + dx, ENT[1])] = 'door'
+DOORS[(ENT[0], ENT[1])] = 'door'
 for yy in (Y0 + 15, Y0 + 35):
-    for xx in (HALL_W, HALL_E): DOORS[(xx, yy)] = 'door'; DOORS[(xx, yy + 1)] = 'door'
+    for xx in (HALL_W, HALL_E): DOORS[(xx, yy)] = 'door'
 # Fenster rundum
 for x in range(BX0 + 3, BX1 - 1, 4):
     if abs(x - ENT[0]) > 3 and x not in (HALL_W, HALL_E): DOORS[(x, BY0)] = 'window'; DOORS[(x, BY1)] = 'window'
@@ -166,11 +166,28 @@ LUDO_SRC = (33066, 32847, 33078, 32858)
 lx, ly = X0 + 14, Y0 + 9
 d = stamp(*LUDO_SRC, lx, ly, 9067, keep=lambda sid, n: not re.search(r'railing|stone floor|coconut|blood herb|talon|metal fittings|crystal pedestal', n) and sid not in (26378, 26379, 26380, 26381), keep_ground=lambda g: g in (406, 3169, 9067))
 L['ludo'] = {'d': d}
-# Deko wie auf dem alten Screenshot: Ballons, Geschenke, Schneemänner, Teddys
-for (x, y) in [(lx - 2, ly), (lx + 14, ly), (lx - 2, ly + 11), (lx + 14, ly + 11)]: add(x, y, 8706)
-for (x, y) in [(lx - 3, ly + 2), (lx + 15, ly + 2), (lx - 3, ly + 9), (lx + 15, ly + 9)]: add(x, y, 7172)
-for (x, y, s) in [(R_LUDO[0] + 1, R_LUDO[1] + 1, 6506), (R_LUDO[0] + 2, R_LUDO[1] + 1, 6511), (R_LUDO[0] + 1, R_LUDO[1] + 2, 6510), (R_LUDO[2] - 1, R_LUDO[1] + 1, 6506), (R_LUDO[2] - 2, R_LUDO[1] + 1, 2112),
-                  (R_LUDO[0] + 1, R_LUDO[3] - 1, 5080), (R_LUDO[0] + 2, R_LUDO[3] - 1, 6511), (R_LUDO[2] - 1, R_LUDO[3] - 1, 6510), (R_LUDO[2] - 2, R_LUDO[3] - 1, 11255)]: add(x, y, s)
+# Deko wie auf dem alten Screenshot
+SL = lambda sx, sy: (sx - 33066 + lx, sy - 32847 + ly)
+for cells in ([(33069, 32853), (33070, 32853), (33071, 32853)], [(33072, 32850), (33072, 32851), (33072, 32852)], [(33073, 32853), (33074, 32853), (33075, 32853)], [(33072, 32854), (33072, 32855), (33072, 32856)]):
+    for c in cells: add(*SL(*c), 6280)  # Partykuchen auf den Zielfeldern
+for c in [(33069, 32850), (33075, 32850), (33075, 32856), (33069, 32856)]: add(*SL(*c), random.choice([2112, 11255, 5080]))  # Teddys auf den freien Eckfeldern
+for (x, y, b) in [(lx - 1, ly + 4, 6575), (lx - 1, ly + 9, 6577), (lx + 13, ly + 1, 6577), (lx + 13, ly + 8, 6575), (lx + 5, ly - 1, 6575), (lx + 8, ly + 12, 6577), (lx - 1, ly + 1, 8705), (lx + 3, ly + 12, 8706)]: add(x, y, b)
+# Holzrahmen (Geländer) wie im alten Ludo-Raum, Eingang rechts
+FX0, FY0, FX1, FY1 = lx - 3, ly - 2, lx + 15, ly + 13
+for x in range(FX0, FX1 + 1):
+    for y in (FY0, FY1):
+        if (x, y) in ((FX0, FY0),): add(x, y, 5521)
+        elif (x, y) == (FX1, FY1): add(x, y, 5317)
+        else: add(x, y, 5315)
+for y in range(FY0 + 1, FY1):
+    for x in (FX0, FX1):
+        if x == FX1 and abs(y - (ly + 5)) <= 1: continue
+        add(x, y, 5316)
+for (x, y) in [(lx - 2, ly + 1), (lx + 14, ly + 10), (lx + 12, ly - 1), (lx, ly + 12)]: add(x, y, 7172)
+for (x, y) in [(lx - 2, ly - 1), (lx - 2, ly + 12), (lx + 14, ly - 1), (lx + 14, ly + 12), (lx - 2, ly + 6)]:
+    for sid in random.sample([6506, 6510, 6511, 1990, 2331, 8110], 3): add(x, y, sid)
+for (x, y, s_) in [(R_LUDO[0] + 1, R_LUDO[1] + 1, 6576), (R_LUDO[2] - 1, R_LUDO[1] + 1, 6576), (R_LUDO[0] + 1, R_LUDO[3] - 1, 6578), (R_LUDO[2] - 1, R_LUDO[3] - 1, 6572)]: add(x, y, s_)
+for (x, y) in [(R_LUDO[0] + 2, R_LUDO[1] + 1), (R_LUDO[2] - 2, R_LUDO[3] - 1)]: add(x, y, 8706)
 L['ludo']['room'] = R_LUDO
 
 # ---- Raum Bretter: Schach + Reversi (unten links) ----
@@ -202,6 +219,17 @@ for y in range(uy, uy + 3):
 for x in range(ux, ux + 4): add(x, uy - 1, 1666); add(x, uy + 3, 1668)
 add(ux - 1, uy + 1, 1669); add(ux + 4, uy + 1, 1667)
 L['uno'] = {'table': [ux, uy, ux + 3, uy + 2], 'spawn': [ux + 1, uy + 4]}
+def card_table(key, x0, y0, felt):
+    for y in range(y0, y0 + 3):
+        for x in range(x0, x0 + 4): add(x, y, 1614)
+    for x in range(x0, x0 + 4): add(x, y0 - 1, 1666); add(x, y0 + 3, 1668)
+    add(x0 - 1, y0 + 1, 1669); add(x0 + 4, y0 + 1, 1667)
+    carpet(x0 - 2, y0 - 2, x0 + 5, y0 + 4, felt)
+    L[key] = {'table': [x0, y0, x0 + 3, y0 + 2], 'spawn': [x0 + 1, y0 + 4]}
+GREEN = list(range(5578, 5587)); BROWN = list(range(5587, 5596))
+card_table('maumau', R_LOUNGE[0] + 3, R_LOUNGE[1] + 3, GREEN)
+card_table('schwimmen', R_LOUNGE[2] - 7, R_LOUNGE[1] + 3, GREEN)
+card_table('blackjack', R_LOUNGE[2] - 7, R_LOUNGE[1] + 11, BROWN)
 # Bar + Sofas
 for x in range(R_LOUNGE[2] - 6, R_LOUNGE[2] + 1): add(x, R_LOUNGE[3] - 2, 1617)
 for x in range(R_LOUNGE[0] + 1, R_LOUNGE[0] + 4): add(x, R_LOUNGE[3] - 1, 1702)
@@ -231,7 +259,7 @@ AX0, AY0, AX1, AY1 = X0 + 4, Y0 + 49, X0 + 32, Y0 + 69
 fill(AX0, AY0, AX1, AY1, 9224)
 wall_rect(AX0, AY0, AX1, AY1, 'limestone wall'); AMID = X0 + 18
 wall_line(AMID, AY0, AMID, AY1, 'limestone wall')
-for yy in (Y0 + 59, Y0 + 60): DOORS[(AX1, yy)] = 'door'; DOORS[(AMID, yy)] = 'door'
+DOORS[(AX1, Y0 + 59)] = 'door'; DOORS[(AMID, Y0 + 59)] = 'door'
 for x in range(AX1 + 1, ENT[0] - 2): ground(x, Y0 + 59, 724); ground(x, Y0 + 60, 724)
 # Memory 6x4 (Teppich darunter)
 mx, my = AX0 + 4, AY0 + 3
@@ -247,12 +275,12 @@ for y in range(cy0 - 1, cy0 + 9):
     for x in range(cx0 - 1, cx0 + 9):
         inside = cx0 <= x < cx0 + 8 and cy0 <= y < cy0 + 8
         ground(x, y, (407 if (x + y) % 2 else 406) if inside else 9067)
-L['dame'] = {'area': [cx0, cy0, cx0 + 7, cy0 + 7], 'spawn': [cx0 + 4, cy0 + 9]}
+L['dame'] = {'area': [cx0, cy0, cx0 + 7, cy0 + 7], 'spawn': [cx0 + 4, cy0 - 1]}
 # Gomoku 11x7
 gx0, gy0 = AMID + 2, AY0 + 12
 fill(gx0, gy0, gx0 + 10, gy0 + 6, 9067)
 carpet(gx0 - 1, gy0 - 1, gx0 + 11, gy0 + 7, list(range(5587, 5596)))
-L['gomoku'] = {'area': [gx0, gy0, gx0 + 10, gy0 + 6], 'spawn': [gx0 + 5, gy0 - 2]}
+L['gomoku'] = {'area': [gx0, gy0, gx0 + 10, gy0 + 6], 'spawn': [gx0 + 5, gy0 + 7]}
 for y in range(AY0 + 2, AY1 - 1, 4):
     for x in (AX0, AMID): WALLS and None
 # ---- Bomberman-Arena (Ost) ----
@@ -310,7 +338,7 @@ def board_sign(x, y, text):
 board_sign(HALL_W, Y0 + 13, 'LUDO ->  (west)')
 board_sign(HALL_W, Y0 + 33, 'CHESS & REVERSI  (west)')
 board_sign(HALL_E, Y0 + 13, 'MILL, TIC-TAC-TOE & CONNECT FOUR  (east)')
-board_sign(HALL_E, Y0 + 33, 'LOUNGE & UNO  (east)')
+board_sign(HALL_E, Y0 + 33, 'LOUNGE: UNO, MAU MAU, SCHWIMMEN, BLACKJACK  (east)')
 # farbige Wandteppiche im Ludo-Raum (Nordwand)
 for k, sid in enumerate([1867, 1870, 1858, 1861]):
     x = R_LUDO[0] + 4 + k * 6

@@ -1,5 +1,6 @@
 // More arcade games: Memory, Minesweeper, Checkers, Gomoku, Bomberman, Tag
-import { put, lever, inRect, tagZone } from './common.js';
+import { put, lever, inRect, tagZone, setupSkins, freeNear } from './common.js';
+import { STONE_SETS } from './boards.js';
 import { CUSTOM } from '../custom.js';
 import { DXY } from '../world.js';
 
@@ -109,30 +110,35 @@ export const dame = {
     }
     lever(host, this.area[2] + 2, this.area[1], 'dame', 'reset', 'Reset Checkers');
     this.actions.reset = (host, c) => { host.resetZone('dame', this.area); host.msgAll('Checkers has been reset.', 'green'); };
+    const ti = host.games._ids;
+    setupSkins(host, this, [{ id: 'discs', name: 'Discs', ids: { w: CUSTOM.dame_w, r: CUSTOM.dame_r, wk: CUSTOM.dame_wk, rk: CUSTOM.dame_rk } }, { id: 'chess', name: 'Chess pawns & kings', ids: { w: ti.w_pawn, r: ti.b_pawn, wk: ti.w_king, rk: ti.b_king } }]);
+    lever(host, this.area[2] + 2, this.area[1] + 1, 'dame', 'skin', 'Change Checkers figures');
   },
   onUse(host, c, it) {
-    const flip = { [CUSTOM.dame_w]: CUSTOM.dame_wk, [CUSTOM.dame_wk]: CUSTOM.dame_w, [CUSTOM.dame_r]: CUSTOM.dame_rk, [CUSTOM.dame_rk]: CUSTOM.dame_r };
-    if (!flip[it.id]) return false; host.transform(it.u, flip[it.id]); return true;
+    if (!it.tag || it.tag.zone !== 'dame') return false; const k = this.kindOf(it.id); if (!k) return false;
+    host.transform(it.u, this.cur({ w: 'wk', wk: 'w', r: 'rk', rk: 'r' }[k])); return true;
   },
 };
 
 // ======================= GOMOKU =======================
 export const gomoku = {
-  id: 'gomoku', name: 'Five in a Row', aliases: ['gomoku', 'five'], actions: {}, help: '',
+  id: 'gomoku', name: 'Five in a Row (Gomoku)', aliases: ['gomoku', 'five'], actions: {}, help: 'Five in a Row: take turns placing white/black stones, first to get 5 in a line (any direction) wins',
   setup(host) {
     const L = host.layout.gomoku; this.area = L.area; this.spawn = L.spawn;
-    put(host.world, this.area[0] - 2, this.area[1] + 1, CUSTOM.mill_white, { n: 100, tag: { zone: 'gomoku' } });
-    put(host.world, this.area[0] - 2, this.area[1] + 4, CUSTOM.mill_black, { n: 100, tag: { zone: 'gomoku' } });
-    lever(host, this.area[2] + 2, this.area[1], 'gomoku', 'reset', 'Reset Five in a Row');
+    put(host.world, this.area[0] + 2, this.area[3] + 1, CUSTOM.mill_white, { n: 100, tag: { zone: 'gomoku' } });
+    put(host.world, this.area[2] - 2, this.area[3] + 1, CUSTOM.mill_black, { n: 100, tag: { zone: 'gomoku' } });
+    lever(host, this.area[2], this.area[3] + 1, 'gomoku', 'reset', 'Reset Five in a Row');
+    setupSkins(host, this, STONE_SETS(S => host.extra.s2c[S]));
+    lever(host, this.area[2] - 1, this.area[3] + 1, 'gomoku', 'skin', 'Change Five in a Row figures');
     this.actions.reset = (host, c) => { host.resetZone('gomoku', this.area); host.msgAll('Five in a Row has been reset.', 'green'); };
   },
-  stoneAt(host, x, y) { const t = host.world.tile(x, y); if (!t) return 0; for (const i of t) if (i.id === CUSTOM.mill_white || i.id === CUSTOM.mill_black) return i.id; return 0; },
-  onMove(host, c, it, m) { if (inRect(this.area, m.x, m.y) && (it.id === CUSTOM.mill_white || it.id === CUSTOM.mill_black)) { m.count = 1; if (this.stoneAt(host, m.x, m.y)) { host.msg(c.id, 'There is already a stone.'); return false; } } return true; },
+  stoneAt(host, x, y) { const t = host.world.tile(x, y); if (!t) return 0; for (const i of t) if (i.tag && i.tag.zone === 'gomoku' && this.kindOf(i.id)) return this.kindOf(i.id); return 0; },
+  onMove(host, c, it, m) { if (inRect(this.area, m.x, m.y) && this.kindOf(it.id)) { m.count = 1; if (this.stoneAt(host, m.x, m.y)) { host.msg(c.id, 'There is already a stone.'); return false; } } return true; },
   afterMove(host, c, it, m) {
     if (!inRect(this.area, m.x, m.y)) return; const id = this.stoneAt(host, m.x, m.y); if (!id) return;
     for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
       let n = 1; for (const s of [1, -1]) { let k = 1; while (this.stoneAt(host, m.x + dx * k * s, m.y + dy * k * s) === id) { n++; k++; } }
-      if (n >= 5) { host.sayAt(m.x, m.y, (id === CUSTOM.mill_white ? 'White' : 'Black') + ' has five in a row! ' + c.name + ' wins!', 'green'); host.effect(m.x, m.y, 30); return; }
+      if (n >= 5) { host.sayAt(m.x, m.y, (id === 'w' ? 'White' : 'Black') + ' has five in a row! ' + c.name + ' wins!', 'green'); host.effect(m.x, m.y, 30); return; }
     }
   },
 };

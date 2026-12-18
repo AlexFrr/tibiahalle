@@ -23,3 +23,31 @@ export function tagZone(world, zone, r) {
 export function stdReset(game) {
   return (host, c) => { host.resetZone(game.id, game.area); host.effect(game.spawn[0], game.spawn[1], 11); host.msgAll(game.name + ' has been reset' + (c ? ' by ' + c.name : '') + '.', 'green'); game.onReset && game.onReset(host); };
 }
+
+// ---------- figure sets (skins) ----------
+// sets: [{ id, name, ids: { kind: clientId } }]; items of the game zone with a known kind get transformed
+export function setupSkins(host, game, sets) {
+  game.skinSets = sets.filter(s => Object.values(s.ids).every(Boolean));
+  game.kindMap = new Map(); for (const s of game.skinSets) for (const [k, id] of Object.entries(s.ids)) if (!game.kindMap.has(id)) game.kindMap.set(id, k);
+  const key = 'skin_' + game.id; if (!host.world.settings[key]) host.world.settings[key] = game.skinSets[0].id;
+  game.kindOf = id => game.kindMap.get(id) || null;
+  game.cur = kind => { const s = game.skinSets.find(x => x.id === host.world.settings[key]) || game.skinSets[0]; return s.ids[kind]; };
+  game.applySkin = (host, setId) => {
+    const set = game.skinSets.find(s => s.id === setId); if (!set) return false;
+    const ops = [];
+    for (const { x, y, item } of host.world.itemsWhere(i => i.tag && i.tag.zone === game.id)) { const k = game.kindOf(item.id); if (k && set.ids[k] !== item.id) ops.push({ t: 'tf', x, y, u: item.u, id: set.ids[k] }); }
+    host.emitBatch(ops);
+    for (const b of host.baseline.values()) for (const i of b) if (i.tag && i.tag.zone === game.id) { const k = game.kindOf(i.id); if (k) i.id = set.ids[k]; }
+    host.emit({ t: 'setting', k: key, v: setId });
+    host.msgAll(game.name + ' figures: ' + set.name, 'green');
+    return true;
+  };
+  game.actions.skin = (host) => { const cur = host.world.settings[key]; const i = game.skinSets.findIndex(s => s.id === cur); game.applySkin(host, game.skinSets[(i + 1) % game.skinSets.length].id); };
+  game.skinList = game.skinSets.map(s => ({ id: s.id, name: s.name }));
+  host.world.settings['skins_' + game.id] = game.skinList;
+}
+export function freeNear(host, x, y) {
+  const ok = (a, b) => { const t = host.world.tile(a, b); return t && host.world.hasGround(t) && !t.some(i => host.world.attr(i.id).notWalkable || i.tag); };
+  for (const [dx, dy] of [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [2, 0], [0, -2], [-2, 0]]) if (ok(x + dx, y + dy)) return [x + dx, y + dy];
+  return null;
+}

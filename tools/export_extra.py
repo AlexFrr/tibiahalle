@@ -30,7 +30,13 @@ for cid,t in dat['item'].items():
     elif not a.get('notMoveable'): c='furniture'
     else: c='decoration'
     cats.setdefault(c,[]).append(cid)
+# Türpaare (zu <-> offen) aus den RME-Wandpinseln
+WX=open('/tmp/rme/data/1098/walls.xml').read(); doors={}
+for prev, cur in zip(re.findall(r'<door id="(\d+)" type="(normal|locked|quest|magic)" open="(\w+)"', WX)[:-1], re.findall(r'<door id="(\d+)" type="(normal|locked|quest|magic)" open="(\w+)"', WX)[1:]):
+    if prev[1] == cur[1] and prev[2] == 'false' and cur[2] == 'true':
+        a, b = s2c.get(int(prev[0])), s2c.get(int(cur[0]))
+        if a and b: doors[a] = b; doors[b] = a
 c2s={}
 for s,c in s2c.items(): c2s.setdefault(c,s)
-json.dump({'mounts':mounts,'slots':slots,'containers':conts,'s2c':{str(k):v for k,v in s2c.items()},'cats':cats}, open('/home/claude/tibiahalle/app/assets/extra.json','w'), separators=(',',':'))
-print(len(mounts), len(slots), len(conts), {k:len(v) for k,v in cats.items()})
+json.dump({'doors':{str(k):v for k,v in doors.items()},'mounts':mounts,'slots':slots,'containers':conts,'s2c':{str(k):v for k,v in s2c.items()},'cats':cats}, open('/home/claude/tibiahalle/app/assets/extra.json','w'), separators=(',',':'))
+print('doors',len(doors),len(mounts), len(slots), len(conts), {k:len(v) for k,v in cats.items()})

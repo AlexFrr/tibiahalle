@@ -3,7 +3,7 @@
 Eigenes Multiplayer-Spiel mit Tibia-Sprites (Client 10.98) zum Zocken von Spielen mit Freunden – ohne OT-Server.
 
 ## Spiele
-Ludo, Schach, Mühle, Reversi, Tic-Tac-Toe, Vier gewinnt, Fußball, UNO, Memory, Minesweeper, Dame, Fünf in einer Reihe (Gomoku), Bomberman, Fangen.
+Ludo, Schach, Mühle, Reversi, Tic-Tac-Toe, Vier gewinnt, Fußball, UNO, Mau Mau, Schwimmen (31), Blackjack, Memory, Minesweeper, Dame, Fünf in einer Reihe (Gomoku), Bomberman, Fangen. Figurensets für die Brettspiele (`/skin <spiel> <set>` oder Hebel).
 
 ## Aufbau
 | Ordner | Inhalt |

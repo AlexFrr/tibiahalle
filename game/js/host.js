@@ -219,6 +219,12 @@ export class Host {
         if (Math.max(Math.abs(c.x - m.x), Math.abs(c.y - m.y)) > RANGE) { this.msg(pid, 'This is too far away.'); return; }
         for (const g of this.games) if (g.onUse && g.onUse(this, c, it, m.x, m.y, m)) return;
         if (it.tag && it.tag.lever) { this.useLever(c, it); return; }
+        const other = this.extra.doors && this.extra.doors[it.id];
+        if (other) {
+          const closing = !!this.world.attr(other).notWalkable;
+          if (closing && (this.world.creatureAt(m.x, m.y) || t.some(i => this.world.canMove(i)))) { this.msg(pid, 'There is not enough room.'); return; }
+          this.transform(it.u, other); return;
+        }
         if (it.text) { this.msg(pid, it.text.replace(/\n/g, ' / '), 'blue'); return; }
         this.msg(pid, 'You cannot use this object.');
         break;
@@ -254,7 +260,7 @@ export class Host {
     const needAdmin = () => { if (!c.admin) { this.msg(c.id, 'Only admins can do that (the host can use /admin <name>).', 'red'); return true; } return false; };
     switch (cmd) {
       case 'help': case 'hilfe': case 'h':
-        this.msg(c.id, 'Commands: /goto <game>, /tp <name>, /roll, /pos, /games, /i <id|name>[, count] (admin), /reset <game|all> (admin), /admin <name> (host), /speed <ms> (admin), /save (host). ' + this.games.filter(g => g.help).map(g => g.help).join(' · '), 'blue'); return;
+        this.msg(c.id, 'Commands: /goto <game>, /tp <name>, /roll, /pos, /games, /i <id|name>[, count] (admin), /reset <game|all> (admin), /admin <name> (host), /speed <ms> (admin), /skin <game> <set>, /save (host). ' + this.games.filter(g => g.help).map(g => g.help).join(' · '), 'blue'); return;
       case 'games': case 'spiele': this.msg(c.id, 'Games: ' + this.games.filter(g => g.area || g.spawn).map(g => g.name + ' (' + g.id + ')').join(', '), 'blue'); return;
       case 'pos': this.msg(c.id, `Your position: ${c.x}, ${c.y}, 7`, 'blue'); return;
       case 'roll': case 'wuerfel': case 'dice': { const n = 1 + Math.floor(Math.random() * 6); this.sayAt(c.x, c.y, c.name + ' rolled a ' + n + '.'); this.effect(c.x, c.y, 27); return; }
@@ -276,6 +282,11 @@ export class Host {
       }
       case 'speed': { if (needAdmin()) return; const v = Math.max(80, Math.min(1000, parseInt(parts[0]) || STEP_MS)); this.emit({ t: 'setting', k: 'stepMs', v }); this.msgAll('Walking speed: ' + v + ' ms per step.', 'green'); return; }
       case 'tibiarange': { if (needAdmin()) return; const v = !this.world.settings.tibiaRange; this.emit({ t: 'setting', k: 'tibiaRange', v }); this.msgAll('Tibia rules for moving/pushing (must stand next to it): ' + (v ? 'ON' : 'OFF'), 'green'); return; }
+      case 'skin': case 'figures': {
+        const g = this.gameByName(parts[0]); if (!g || !g.skinSets) { this.msg(c.id, 'Games with figure sets: ' + this.games.filter(x => x.skinSets).map(x => x.id).join(', '), 'red'); return; }
+        if (!parts[1]) { this.msg(c.id, g.name + ' figure sets: ' + g.skinSets.map(s => s.id + ' (' + s.name + ')').join(', '), 'blue'); return; }
+        if (!g.applySkin(this, parts[1].toLowerCase())) this.msg(c.id, 'Unknown set.', 'red'); return;
+      }
       case 'save': { if (window._saveRoom) { window._saveRoom(true); this.msg(c.id, 'Room saved.', 'green'); } return; }
       case 'reset': {
         if (needAdmin()) return;

@@ -4,6 +4,14 @@ export const CUSTOM = { c4_red: 100021, c4_yellow: 100022, ttt_x: 100031, ttt_o:
   uno_r: 100100, uno_b: 100101, uno_g: 100102, uno_y: 100103, uno_w: 100104, uno_deck: 100105,
   mem_back: 100200, mine_cover: 100210, mine_n1: 100211, mine_bomb: 100219, mine_flag: 100220, mine_open: 100221,
   dame_w: 100230, dame_r: 100231, dame_wk: 100232, dame_rk: 100233, bomb: 100240 };
+// Chess sets: id = 100300 + set*20 + color*10 + type  (type: 0 pawn 1 rook 2 knight 3 bishop 4 queen 5 king)
+export const CHESS_SETS = ['wood', 'marble', 'gold'];
+// Card items on the table: UNO 100500.., French cards 100600..
+export const UNO_COL = ['r', 'b', 'g', 'y'], UNO_VAL = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'rev', '+2'];
+export function unoItem(card) { if (card.c === 'w') return card.v === '+4' ? 100553 : 100552; return 100500 + UNO_COL.indexOf(card.c) * 13 + UNO_VAL.indexOf(card.v); }
+export const FR_SUITS = ['c', 's', 'h', 'd'], FR_RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+export function frItem(card) { return card ? 100600 + FR_SUITS.indexOf(card.s) * 13 + FR_RANKS.indexOf(card.r) : 100660; }
+export function chessId(set, white, type) { return 100300 + CHESS_SETS.indexOf(set) * 20 + (white ? 0 : 10) + type; }
 
 function hd(drawFn) { return ctx => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.scale(4, 4); drawFn(x); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; const h = document.createElement('canvas'); h.width = h.height = 64; h.getContext('2d').drawImage(c, 0, 0, 64, 64); ctx.drawImage(h, 0, 0, 32, 32); }; }
 function shadow(ctx, x, y, rx, ry) { ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); }
@@ -50,6 +58,17 @@ function disc(ctx, hi, mid, dark, r = 11, mark) {
 function cross(ctx, color, dark) { ctx.lineCap = 'round'; for (const [w, c, o] of [[7, 'rgba(0,0,0,0.35)', 1.5], [7, dark, 0], [4, color, 0]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(8 + o, 8 + o); ctx.lineTo(24 + o, 24 + o); ctx.moveTo(24 + o, 8 + o); ctx.lineTo(8 + o, 24 + o); ctx.stroke(); } }
 function ring(ctx, color, dark) { for (const [w, c, o] of [[7, 'rgba(0,0,0,0.35)', 1.5], [7, dark, 0], [4, color, 0]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(16 + o, 16 + o, 8.5, 0, Math.PI * 2); ctx.stroke(); } }
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+const UNO_LBL = v => ({ skip: '\u2298', rev: '\u21C4', '+2': '+2', '+4': '+4', wild: '\u2605' }[v] || v);
+const SUIT_SYM = { c: '\u2663', s: '\u2660', h: '\u2665', d: '\u2666' };
+function tableCard(ctx, bg, fg, label, sub) {
+  shadow(ctx, 17, 27, 9, 2.5);
+  ctx.save(); ctx.translate(16, 16); ctx.rotate(-0.18); ctx.translate(-16, -16);
+  rr(ctx, 8.5, 3.5, 16, 23, 2.5); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 0.8; ctx.stroke();
+  if (bg) { rr(ctx, 10, 5, 13, 20, 2); ctx.fillStyle = bg; ctx.fill(); }
+  ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.font = 'bold ' + (label.length > 2 ? 7 : 9) + 'px Arial'; ctx.fillText(label, 16.5, sub ? 13.5 : 18);
+  if (sub) { ctx.font = '11px "Segoe UI Symbol", "DejaVu Sans", serif'; ctx.fillText(sub, 16.5, 23.5); }
+  ctx.restore();
+}
 function miniCard(ctx, color) {
   shadow(ctx, 17, 27, 9, 2.5);
   ctx.save(); ctx.translate(16, 16); ctx.rotate(-0.25); ctx.translate(-16, -16);
@@ -84,6 +103,29 @@ function bomb(ctx, lit) {
 }
 function flag(ctx) { openTile(ctx); ctx.fillStyle = '#333'; ctx.fillRect(14, 7, 2, 18); ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.moveTo(16, 7); ctx.lineTo(25, 11); ctx.lineTo(16, 15); ctx.fill(); ctx.fillStyle = '#333'; ctx.fillRect(10, 24, 10, 2); }
 
+
+const CHESS_GLYPH = ['\u265F', '\u265C', '\u265E', '\u265D', '\u265B', '\u265A'];
+const CHESS_NAME = ['pawn', 'rook', 'knight', 'bishop', 'queen', 'king'];
+const CHESS_PAL = {
+  wood: [['#fff1d2', '#e0b878', '#9a6a30', '#4a2c10'], ['#b07a48', '#6a3e1c', '#2a1606', '#f0d0a0']],
+  marble: [['#ffffff', '#e6e6e6', '#9a9a9a', '#3a3a3a'], ['#7a7a7a', '#2c2c2c', '#000000', '#d8d8d8']],
+  gold: [['#fff6b0', '#f2c230', '#8a5a00', '#3a2400'], ['#ffffff', '#c8c8c8', '#6a6a6a', '#202020']],
+};
+function chessPiece(ctx, set, white, type) {
+  const [hi, mid, dark, line] = CHESS_PAL[set][white ? 0 : 1];
+  shadow(ctx, 17, 28, 10.5, 2.8);
+  // pedestal
+  const pg = ctx.createLinearGradient(6, 0, 26, 0); pg.addColorStop(0, hi); pg.addColorStop(0.5, mid); pg.addColorStop(1, dark);
+  ctx.fillStyle = pg; ctx.beginPath(); ctx.ellipse(16, 26.5, 9.5, 2.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = line; ctx.lineWidth = 0.7; ctx.stroke();
+  // glyph
+  ctx.font = '25px "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols2", serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const g = ctx.createLinearGradient(8, 4, 24, 28); g.addColorStop(0, hi); g.addColorStop(0.45, mid); g.addColorStop(1, dark);
+  const ch = CHESS_GLYPH[type] + '\uFE0E';
+  ctx.lineJoin = 'round'; ctx.lineWidth = 2.2; ctx.strokeStyle = line; ctx.strokeText(ch, 16, 26);
+  ctx.fillStyle = g; ctx.fillText(ch, 16, 26);
+  ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(6, 4, 7, 22); ctx.globalCompositeOperation = 'source-over';
+}
+
 export function registerCustom(things) {
   const order = ['r', 'b', 'g', 'y']; const names = {}; const NM = { r: 'red', b: 'blue', g: 'green', y: 'yellow' };
   const add = (id, a, fn, name) => { things.addCustom(id, a, hd(fn)); names[id] = name; };
@@ -111,5 +153,10 @@ export function registerCustom(things) {
   add(CUSTOM.dame_wk, {}, ctx => disc(ctx, '#fffaf0', '#e8dcc0', '#8a7a5a', 10.5, 'crown'), 'a white checkers king');
   add(CUSTOM.dame_rk, {}, ctx => disc(ctx, '#ff8a8a', '#b81818', '#4a0404', 10.5, 'crown'), 'a red checkers king');
   add(CUSTOM.bomb, {}, ctx => bomb(ctx, true), 'a bomb');
+  UNO_COL.forEach((c, ci) => UNO_VAL.forEach((v, vi) => add(100500 + ci * 13 + vi, {}, ctx => tableCard(ctx, PAL[c][1], '#fff', UNO_LBL(v)), 'an UNO card')));
+  add(100552, {}, ctx => tableCard(ctx, '#222', '#ffd23a', UNO_LBL('wild')), 'an UNO wild card'); add(100553, {}, ctx => tableCard(ctx, '#222', '#ffd23a', '+4'), 'an UNO +4 card');
+  FR_SUITS.forEach((su, si) => FR_RANKS.forEach((r, ri) => add(100600 + si * 13 + ri, {}, ctx => tableCard(ctx, null, su === 'h' || su === 'd' ? '#d01818' : '#111', r, SUIT_SYM[su]), 'a playing card')));
+  add(100660, {}, cardBack, 'a card deck');
+  for (const set of CHESS_SETS) for (const white of [true, false]) for (let t = 0; t < 6; t++) add(chessId(set, white, t), {}, ctx => chessPiece(ctx, set, white, t), 'a ' + (white ? 'white' : 'black') + ' ' + CHESS_NAME[t]);
   return names;
 }

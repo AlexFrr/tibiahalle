@@ -18,16 +18,11 @@ const SRC = {
 let RING, HOME, HOUSE, CENTER;
 const LAST = 34;
 
-export const SKINS = [
-  { id: 'hd', name: 'Classic pawns', ids: () => ({ r: 100001, b: 100002, g: 100003, y: 100004 }) },
-  { id: 'krone', name: 'Crowns', ids: () => ({ r: 100011, b: 100012, g: 100013, y: 100014 }) },
-  { id: 'ot', name: 'OT figures', ids: ids => ({ r: ids.ludo_r, b: ids.ludo_b, g: ids.ludo_g, y: ids.ludo_y }) },
-  { id: 'rucksack', name: 'Backpacks', ids: ids => ({ r: ids.bp_red, b: ids.bp_blue, g: ids.bp_green, y: ids.bp_yellow }) },
-];
+export const SKINS = [{ id: 'hd', name: 'Classic pawns', ids: () => ({ r: 100001, b: 100002, g: 100003, y: 100004 }) }];
 
 const game = {
   id: 'ludo', name: 'Ludo', aliases: ['mensch', 'maedn'], area: SRC.AREA, spawn: SRC.SPAWN,
-  help: '/ludo auto on|off, /ludo skin <' + SKINS.map(s => s.id).join('|') + '>, /ludo color <red|blue|green|yellow>, /ludo rules',
+  help: '/ludo auto on|off, /ludo color <red|blue|green|yellow>, /ludo rules',
   rolls: new Map(), owners: {}, busy: false, actions: {},
   setup(host) {
     const d = (host.layout.ludo || {}).d || [0, 0];
@@ -45,7 +40,6 @@ const game = {
     die.tag = { zone: 'ludo', dice: true }; die.fix = 1;
     tagZone(w, 'ludo', this.area);
     lever(host, ...shiftPt(SRC.LEVER_RESET, d), 'ludo', 'reset', 'Reset Ludo');
-    lever(host, ...shiftPt(SRC.LEVER_SKIN, d), 'ludo', 'skin', 'Change Ludo figures');
     this.actions.reset = stdReset(this);
   },
   onReset(host) { this.rolls.clear(); this.owners = {}; this.busy = false; },
@@ -134,12 +128,10 @@ const game = {
     ludo(host, c, args) {
       const sub = (args[0] || '').toLowerCase();
       if (sub === 'auto') { const v = (args[1] || '').toLowerCase(); const on = ['an', 'on'].includes(v) ? true : ['aus', 'off'].includes(v) ? false : !host.world.settings.ludoAuto; host.emit({ t: 'setting', k: 'ludoAuto', v: on }); host.msgAll('Ludo auto-move: ' + (on ? 'ON' : 'OFF'), 'green'); return; }
-      if (sub === 'figuren' || sub === 'skin') { if (!args[1]) { host.msg(c.id, 'Sets: ' + SKINS.map(s => s.id + ' (' + s.name + ')').join(', '), 'blue'); return; } if (!game.applySkin(host, args[1].toLowerCase())) host.msg(c.id, 'Unknown set.', 'red'); return; }
       if (sub === 'farbe' || sub === 'color') { const col = COLWORD[(args[1] || '').toLowerCase()]; if (!col) { host.msg(c.id, '/ludo color red|blue|green|yellow', 'red'); return; } if (game.owners[col] && game.owners[col] !== c.id) { host.msg(c.id, COLNAME[col] + ' is already taken.', 'red'); return; } for (const k of COL) if (game.owners[k] === c.id) delete game.owners[k]; game.owners[col] = c.id; host.msgAll(c.name + ' plays ' + COLNAME[col] + '.', 'green'); return; }
       if (sub === 'single') { const on = !host.world.settings.ludoAutoSingle; host.emit({ t: 'setting', k: 'ludoAutoSingle', v: on }); host.msgAll('Ludo: auto-move the only possible piece: ' + (on ? 'ON' : 'OFF'), 'green'); return; }
       host.msg(c.id, 'Ludo: right-click the die = roll, right-click your piece = move automatically. A 6 gets you out and lets you roll again, kick opponents out, hit the goal exactly. ' + game.help, 'blue');
     },
   },
 };
-game.actions.skin = (host, c) => { const s = host.world.settings.ludoSkin; const i = SKINS.findIndex(k => k.id === s); game.applySkin(host, SKINS[(i + 1) % SKINS.length].id); };
 export default game;

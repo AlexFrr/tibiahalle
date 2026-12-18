@@ -13,7 +13,7 @@ async def main():
         for n in ['B','C','D']:
             g = await ctx.new_page(); hook(g,n); await g.goto(f'http://localhost:8765/index.html?auto=join&net=bc&code=STR&name={n}'); pages.append(g)
         await h.wait_for_timeout(4000)
-        games = ['ludo','schach','muehle','reversi','ttt','4gewinnt','fussball','uno','memory','mines','dame','gomoku','bomber']
+        games = ['ludo','schach','muehle','reversi','ttt','4gewinnt','fussball','uno','maumau','schwimmen','blackjack','memory','mines','dame','gomoku','bomber']
         t0=time.time(); actions=0; fps=[]
         async def act(pg):
             nonlocal actions
@@ -29,7 +29,7 @@ async def main():
                 await pg.keyboard.down(key); await pg.wait_for_timeout(random.randint(100,700)); await pg.keyboard.up(key)
             elif r < 0.9: await pg.evaluate("m => window._client.send(m)", {'r':'say','text':random.choice(['hi','lol','gg','UNO!','nice move','ääh ök ß'])})
             elif r < 0.93: await pg.evaluate("m => window._client.send(m)", {'r':'act'})
-            elif r < 0.96: await pg.evaluate("m => window._client.send(m)", {'r':'game','g':'uno','a':random.choice(['join','start','draw','pass','leave'])})
+            elif r < 0.96: await pg.evaluate("m => window._client.send(m)", {'r':'game','g':random.choice(['uno','maumau','schwimmen','blackjack']),'a':random.choice(['join','start','draw','pass','leave','hit','stand','knock','swapall','swap','play'])})
             else: await pg.evaluate("() => { const c=window._client; const me=c.my; if(!me) return; c.walkTo(me.x+Math.floor(Math.random()*21)-10, me.y+Math.floor(Math.random()*15)-7); }")
             actions+=1
         while time.time()-t0 < DUR:
