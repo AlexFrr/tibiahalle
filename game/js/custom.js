@@ -1,78 +1,115 @@
-// Eigene Items, die es in Tibia nicht gibt (IDs ab 100000)
-const PAL = { r: ['#ff6b6b', '#d62828', '#7a0b0b'], b: ['#74b9ff', '#1e66d0', '#0b2f6b'], g: ['#7bed7b', '#21a336', '#0b5418'], y: ['#fff27a', '#e8c21a', '#8a6a00'] };
+// Custom items that do not exist in Tibia (IDs from 100000). Drawn at 4x and scaled down (smooth, "HD" look).
+const PAL = { r: ['#ff8a8a', '#e02424', '#6e0808'], b: ['#8cc4ff', '#1f6fe0', '#0a2a66'], g: ['#9af59a', '#1fae3a', '#0a4f17'], y: ['#fff59a', '#f2c21a', '#7a5800'] };
+export const CUSTOM = { c4_red: 100021, c4_yellow: 100022, ttt_x: 100031, ttt_o: 100032, mill_white: 100041, mill_black: 100042,
+  uno_r: 100100, uno_b: 100101, uno_g: 100102, uno_y: 100103, uno_w: 100104, uno_deck: 100105,
+  mem_back: 100200, mine_cover: 100210, mine_n1: 100211, mine_bomb: 100219, mine_flag: 100220, mine_open: 100221,
+  dame_w: 100230, dame_r: 100231, dame_wk: 100232, dame_rk: 100233, bomb: 100240 };
+
+function hd(drawFn) { return ctx => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.scale(4, 4); drawFn(x); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; const h = document.createElement('canvas'); h.width = h.height = 64; h.getContext('2d').drawImage(c, 0, 0, 64, 64); ctx.drawImage(h, 0, 0, 32, 32); }; }
+function shadow(ctx, x, y, rx, ry) { ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); }
 
 function pawn(ctx, [hi, mid, dark]) {
-  ctx.imageSmoothingEnabled = true;
-  // Schatten
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(17, 28, 10, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-  const gb = ctx.createLinearGradient(6, 0, 26, 0); gb.addColorStop(0, hi); gb.addColorStop(0.45, mid); gb.addColorStop(1, dark);
-  // Fuß
-  ctx.fillStyle = gb; ctx.beginPath(); ctx.ellipse(16, 26, 9.5, 3.6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillRect(6.5, 23, 19, 3);
-  ctx.beginPath(); ctx.ellipse(16, 23, 9.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-  // Körper
-  ctx.beginPath(); ctx.moveTo(9, 23); ctx.quadraticCurveTo(14, 18, 13.2, 12); ctx.lineTo(18.8, 12); ctx.quadraticCurveTo(18, 18, 23, 23); ctx.closePath(); ctx.fill();
-  // Kragen
-  ctx.beginPath(); ctx.ellipse(16, 12.5, 5.5, 1.8, 0, 0, Math.PI * 2); ctx.fill();
-  // Kopf
-  const gh = ctx.createRadialGradient(13.5, 6, 1, 16, 8, 7); gh.addColorStop(0, '#ffffff'); gh.addColorStop(0.25, hi); gh.addColorStop(0.7, mid); gh.addColorStop(1, dark);
-  ctx.fillStyle = gh; ctx.beginPath(); ctx.arc(16, 8, 5.3, 0, Math.PI * 2); ctx.fill();
-  // Kontur
-  ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 0.8;
-  ctx.beginPath(); ctx.arc(16, 8, 5.3, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(9, 23); ctx.quadraticCurveTo(14, 18, 13.2, 12.5); ctx.moveTo(23, 23); ctx.quadraticCurveTo(18, 18, 18.8, 12.5); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(16, 26, 9.5, 3.6, 0, 0, Math.PI); ctx.stroke();
-  // Glanz
-  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(11, 19, 1.5, 4);
+  shadow(ctx, 18, 28.2, 10.5, 3.2);
+  const body = ctx.createLinearGradient(6, 0, 26, 0); body.addColorStop(0, hi); body.addColorStop(0.35, mid); body.addColorStop(0.75, mid); body.addColorStop(1, dark);
+  ctx.lineWidth = 0.9; ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+  // base plate
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(16, 26.2, 10, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.rect(6, 23.6, 20, 2.6); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(6, 23.6); ctx.lineTo(6, 26.2); ctx.moveTo(26, 23.6); ctx.lineTo(26, 26.2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(16, 23.6, 10, 3.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // body (bell shape)
+  ctx.beginPath(); ctx.moveTo(8.2, 23.4); ctx.bezierCurveTo(10.5, 20.5, 13, 17.5, 13.2, 13.2); ctx.lineTo(18.8, 13.2); ctx.bezierCurveTo(19, 17.5, 21.5, 20.5, 23.8, 23.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // collar
+  ctx.beginPath(); ctx.ellipse(16, 13.4, 5.6, 1.9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // head
+  const head = ctx.createRadialGradient(13.6, 6.4, 0.6, 16, 8.4, 6.2); head.addColorStop(0, '#ffffff'); head.addColorStop(0.22, hi); head.addColorStop(0.68, mid); head.addColorStop(1, dark);
+  ctx.fillStyle = head; ctx.beginPath(); ctx.arc(16, 8.4, 5.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // highlights
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(11.6, 20.5, 0.9, 2.6, 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(10.5, 24.6, 2.2, 0.8, 0, 0, Math.PI * 2); ctx.fill();
 }
-
 function crown(ctx, [hi, mid, dark]) {
-  ctx.imageSmoothingEnabled = true;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(17, 27.5, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
-  // Samtkappe in Spielerfarbe
+  shadow(ctx, 17.5, 27.6, 11.5, 3);
   const gc = ctx.createRadialGradient(14, 12, 1, 16, 16, 10); gc.addColorStop(0, hi); gc.addColorStop(0.6, mid); gc.addColorStop(1, dark);
   ctx.fillStyle = gc; ctx.beginPath(); ctx.ellipse(16, 17, 8.5, 7, 0, Math.PI, 0); ctx.fill();
-  // Goldkrone
   const gg = ctx.createLinearGradient(5, 0, 27, 0); gg.addColorStop(0, '#fff3a6'); gg.addColorStop(0.4, '#f2c230'); gg.addColorStop(1, '#8a5a00');
-  ctx.fillStyle = gg; ctx.beginPath();
-  ctx.moveTo(5, 26); ctx.lineTo(5, 14); ctx.lineTo(9.5, 19); ctx.lineTo(12.5, 10); ctx.lineTo(16, 18); ctx.lineTo(19.5, 10); ctx.lineTo(22.5, 19); ctx.lineTo(27, 14); ctx.lineTo(27, 26); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(60,30,0,0.8)'; ctx.lineWidth = 0.9; ctx.stroke();
+  ctx.fillStyle = gg; ctx.beginPath(); ctx.moveTo(5, 26); ctx.lineTo(5, 14); ctx.lineTo(9.5, 19); ctx.lineTo(12.5, 10); ctx.lineTo(16, 18); ctx.lineTo(19.5, 10); ctx.lineTo(22.5, 19); ctx.lineTo(27, 14); ctx.lineTo(27, 26); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,30,0,0.85)'; ctx.lineWidth = 0.9; ctx.stroke();
   ctx.fillStyle = '#7a4d00'; ctx.fillRect(5, 23, 22, 1);
-  // Edelsteine
-  for (const [x, y, r] of [[16, 21.5, 2.2], [9.5, 22, 1.5], [22.5, 22, 1.5]]) { ctx.fillStyle = mid; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(x - r / 2, y - r / 2, 1, 1); }
+  for (const [x, y, r] of [[16, 21.5, 2.2], [9.5, 22, 1.5], [22.5, 22, 1.5]]) { ctx.fillStyle = mid; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(x - r / 3, y - r / 3, r / 3, 0, Math.PI * 2); ctx.fill(); }
   for (const [x, y] of [[5, 13.5], [12.5, 9.5], [19.5, 9.5], [27, 13.5]]) { ctx.fillStyle = '#fff8d0'; ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill(); }
 }
-
-function disc(ctx, hi, mid, dark, r = 11) {
-  ctx.imageSmoothingEnabled = true;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(17.5, 19, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+function disc(ctx, hi, mid, dark, r = 11, mark) {
+  shadow(ctx, 17.5, 19, r, r * 0.9);
   const g = ctx.createRadialGradient(12, 11, 1, 16, 16, r + 1); g.addColorStop(0, hi); g.addColorStop(0.55, mid); g.addColorStop(1, dark);
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(16, 16, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(16, 16, r * 0.62, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.arc(16, 16, r * 0.62, 0, Math.PI * 2); ctx.stroke();
+  if (mark === 'crown') { ctx.fillStyle = '#ffd23a'; ctx.strokeStyle = '#6a4600'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(10, 19); ctx.lineTo(10, 13); ctx.lineTo(13, 16); ctx.lineTo(16, 11.5); ctx.lineTo(19, 16); ctx.lineTo(22, 13); ctx.lineTo(22, 19); ctx.closePath(); ctx.fill(); ctx.stroke(); }
 }
-function cross(ctx, color, dark) {
-  ctx.imageSmoothingEnabled = true; ctx.lineCap = 'round';
-  for (const [w, c, o] of [[7, 'rgba(0,0,0,0.35)', 1.5], [7, dark, 0], [4, color, 0]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(8 + o, 8 + o); ctx.lineTo(24 + o, 24 + o); ctx.moveTo(24 + o, 8 + o); ctx.lineTo(8 + o, 24 + o); ctx.stroke(); }
+function cross(ctx, color, dark) { ctx.lineCap = 'round'; for (const [w, c, o] of [[7, 'rgba(0,0,0,0.35)', 1.5], [7, dark, 0], [4, color, 0]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(8 + o, 8 + o); ctx.lineTo(24 + o, 24 + o); ctx.moveTo(24 + o, 8 + o); ctx.lineTo(8 + o, 24 + o); ctx.stroke(); } }
+function ring(ctx, color, dark) { for (const [w, c, o] of [[7, 'rgba(0,0,0,0.35)', 1.5], [7, dark, 0], [4, color, 0]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(16 + o, 16 + o, 8.5, 0, Math.PI * 2); ctx.stroke(); } }
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function miniCard(ctx, color) {
+  shadow(ctx, 17, 27, 9, 2.5);
+  ctx.save(); ctx.translate(16, 16); ctx.rotate(-0.25); ctx.translate(-16, -16);
+  rr(ctx, 9, 4, 15, 22, 2.5); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 0.8; ctx.stroke();
+  rr(ctx, 10.5, 5.5, 12, 19, 2); if (color === 'w') { const g = ctx.createLinearGradient(10, 5, 22, 25); g.addColorStop(0, '#e02424'); g.addColorStop(0.33, '#f2c21a'); g.addColorStop(0.66, '#1fae3a'); g.addColorStop(1, '#1f6fe0'); ctx.fillStyle = g; } else ctx.fillStyle = PAL[color][1]; ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(16.5, 15, 4.5, 7, 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = color === 'w' ? '#000' : PAL[color][2]; ctx.font = 'bold 9px Arial'; ctx.textAlign = 'center'; ctx.fillText('U', 16.5, 18.2);
+  ctx.restore();
 }
-function ring(ctx, color, dark) {
-  ctx.imageSmoothingEnabled = true;
-  for (const [w, c, o] of [[7, 'rgba(0,0,0,0.35)', 1.5], [7, dark, 0], [4, color, 0]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(16 + o, 16 + o, 8.5, 0, Math.PI * 2); ctx.stroke(); }
+function cardBack(ctx) {
+  shadow(ctx, 17, 27, 12, 3);
+  rr(ctx, 4, 5, 24, 22, 3); ctx.fillStyle = '#2b3d8f'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+  rr(ctx, 6.5, 7.5, 19, 17, 2); ctx.strokeStyle = '#d8b44a'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#d8b44a'; ctx.font = 'bold 12px Georgia'; ctx.textAlign = 'center'; ctx.fillText('?', 16, 20.5);
 }
-export const CUSTOM = { c4_red: 100021, c4_yellow: 100022, ttt_x: 100031, ttt_o: 100032, mill_white: 100041, mill_black: 100042 };
+function coverTile(ctx) {
+  const g = ctx.createLinearGradient(2, 2, 30, 30); g.addColorStop(0, '#d9d9d9'); g.addColorStop(1, '#8c8c8c');
+  ctx.fillStyle = g; ctx.fillRect(2, 2, 28, 28);
+  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(2, 2, 28, 2.5); ctx.fillRect(2, 2, 2.5, 28);
+  ctx.fillStyle = '#5a5a5a'; ctx.fillRect(2, 27.5, 28, 2.5); ctx.fillRect(27.5, 2, 2.5, 28);
+}
+function openTile(ctx) { ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(1, 1, 30, 30); ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(1.5, 1.5, 29, 29); }
+const NUMCOL = ['', '#1f4fd6', '#1a8a1a', '#d01818', '#0a1f7a', '#7a0a0a', '#0a7a7a', '#000', '#666'];
+function number(ctx, n) { openTile(ctx); ctx.font = 'bold 20px Arial'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.strokeText(String(n), 16, 23); ctx.fillStyle = NUMCOL[n]; ctx.fillText(String(n), 16, 23); }
+function bomb(ctx, lit) {
+  shadow(ctx, 17, 27, 9, 2.8);
+  const g = ctx.createRadialGradient(12.5, 14, 1, 15, 18, 10); g.addColorStop(0, '#9a9a9a'); g.addColorStop(0.4, '#333'); g.addColorStop(1, '#050505');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(15, 18.5, 8.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#555'; ctx.fillRect(17.5, 8.5, 5, 4);
+  ctx.strokeStyle = '#a0743a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(20, 8.5); ctx.quadraticCurveTo(22, 4, 25.5, 4.5); ctx.stroke();
+  if (lit) { ctx.fillStyle = '#ffe14a'; ctx.beginPath(); ctx.arc(26, 4.5, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ff6a00'; ctx.beginPath(); ctx.arc(26, 4.5, 1.2, 0, Math.PI * 2); ctx.fill(); }
+}
+function flag(ctx) { openTile(ctx); ctx.fillStyle = '#333'; ctx.fillRect(14, 7, 2, 18); ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.moveTo(16, 7); ctx.lineTo(25, 11); ctx.lineTo(16, 15); ctx.fill(); ctx.fillStyle = '#333'; ctx.fillRect(10, 24, 10, 2); }
 
 export function registerCustom(things) {
-  const order = ['r', 'b', 'g', 'y']; const names = {};
-  const NM = { r: 'rote', b: 'blaue', g: 'grüne', y: 'gelbe' };
+  const order = ['r', 'b', 'g', 'y']; const names = {}; const NM = { r: 'red', b: 'blue', g: 'green', y: 'yellow' };
+  const add = (id, a, fn, name) => { things.addCustom(id, a, hd(fn)); names[id] = name; };
   order.forEach((c, i) => {
-    things.addCustom(100001 + i, {}, ctx => pawn(ctx, PAL[c])); names[100001 + i] = 'eine ' + NM[c] + ' Spielfigur';
-    things.addCustom(100011 + i, {}, ctx => crown(ctx, PAL[c])); names[100011 + i] = 'eine ' + NM[c] + ' Krone';
+    add(100001 + i, {}, ctx => pawn(ctx, PAL[c]), 'a ' + NM[c] + ' pawn');
+    add(100011 + i, {}, ctx => crown(ctx, PAL[c]), 'a ' + NM[c] + ' crown');
+    add(CUSTOM.uno_r + i, {}, ctx => miniCard(ctx, c), 'the Uno discard pile (' + NM[c] + ')');
   });
-  things.addCustom(CUSTOM.c4_red, { stackable: true }, ctx => disc(ctx, '#ff8a8a', '#d01818', '#5a0606')); names[CUSTOM.c4_red] = 'ein roter Spielstein';
-  things.addCustom(CUSTOM.c4_yellow, { stackable: true }, ctx => disc(ctx, '#fff7a0', '#f0c419', '#7a5a00')); names[CUSTOM.c4_yellow] = 'ein gelber Spielstein';
-  things.addCustom(CUSTOM.ttt_x, { stackable: true }, ctx => cross(ctx, '#ff5050', '#5a0000')); names[CUSTOM.ttt_x] = 'ein Kreuz';
-  things.addCustom(CUSTOM.ttt_o, { stackable: true }, ctx => ring(ctx, '#5aa0ff', '#002060')); names[CUSTOM.ttt_o] = 'ein Kreis';
-  things.addCustom(CUSTOM.mill_white, { stackable: true }, ctx => disc(ctx, '#ffffff', '#e4e0d8', '#8c877c', 9.5)); names[CUSTOM.mill_white] = 'ein weißer Mühlestein';
-  things.addCustom(CUSTOM.mill_black, { stackable: true }, ctx => disc(ctx, '#7a7a7a', '#2a2a2a', '#000000', 9.5)); names[CUSTOM.mill_black] = 'ein schwarzer Mühlestein';
+  add(CUSTOM.uno_w, {}, ctx => miniCard(ctx, 'w'), 'the Uno discard pile');
+  add(CUSTOM.uno_deck, {}, cardBack, 'the Uno deck');
+  add(CUSTOM.c4_red, { stackable: true }, ctx => disc(ctx, '#ff8a8a', '#d01818', '#5a0606'), 'a red game piece');
+  add(CUSTOM.c4_yellow, { stackable: true }, ctx => disc(ctx, '#fff7a0', '#f0c419', '#7a5a00'), 'a yellow game piece');
+  add(CUSTOM.ttt_x, { stackable: true }, ctx => cross(ctx, '#ff5050', '#5a0000'), 'a cross');
+  add(CUSTOM.ttt_o, { stackable: true }, ctx => ring(ctx, '#5aa0ff', '#002060'), 'a circle');
+  add(CUSTOM.mill_white, { stackable: true }, ctx => disc(ctx, '#ffffff', '#e4e0d8', '#8c877c', 9.5), 'a white stone');
+  add(CUSTOM.mill_black, { stackable: true }, ctx => disc(ctx, '#7a7a7a', '#2a2a2a', '#000000', 9.5), 'a black stone');
+  add(CUSTOM.mem_back, {}, cardBack, 'a memory card');
+  add(CUSTOM.mine_cover, {}, coverTile, 'a hidden field');
+  for (let n = 1; n <= 8; n++) add(CUSTOM.mine_n1 + n - 1, {}, ctx => number(ctx, n), 'a field with the number ' + n);
+  add(CUSTOM.mine_bomb, {}, ctx => { openTile(ctx); bomb(ctx, false); }, 'a mine');
+  add(CUSTOM.mine_flag, {}, flag, 'a flag');
+  add(CUSTOM.mine_open, {}, openTile, 'an empty field');
+  add(CUSTOM.dame_w, {}, ctx => disc(ctx, '#fffaf0', '#e8dcc0', '#8a7a5a', 10.5), 'a white checkers piece');
+  add(CUSTOM.dame_r, {}, ctx => disc(ctx, '#ff8a8a', '#b81818', '#4a0404', 10.5), 'a red checkers piece');
+  add(CUSTOM.dame_wk, {}, ctx => disc(ctx, '#fffaf0', '#e8dcc0', '#8a7a5a', 10.5, 'crown'), 'a white checkers king');
+  add(CUSTOM.dame_rk, {}, ctx => disc(ctx, '#ff8a8a', '#b81818', '#4a0404', 10.5, 'crown'), 'a red checkers king');
+  add(CUSTOM.bomb, {}, ctx => bomb(ctx, true), 'a bomb');
   return names;
 }

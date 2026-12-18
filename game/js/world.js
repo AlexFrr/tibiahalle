@@ -34,7 +34,8 @@ export class World {
   creatureAt(x, y, exceptId) { for (const c of this.creatures.values()) if (c.x === x && c.y === y && c.id !== exceptId) return c; return null; }
   walkable(x, y, exceptId) { return !this.blocksWalk(this.tile(x, y)) && !this.creatureAt(x, y, exceptId); }
   isMovable(id) { const a = this.attr(id); return !(a.ground || a.groundBorder || a.onBottom || a.onTop || a.notMoveable); }
-  topMovable(x, y) { const t = this.tile(x, y); if (!t) return null; for (let i = t.length - 1; i >= 0; i--) if (this.isMovable(t[i].id)) return t[i]; return null; }
+  canMove(it) { return !!it && !it.fix && this.isMovable(it.id); }
+  topMovable(x, y) { const t = this.tile(x, y); if (!t) return null; for (let i = t.length - 1; i >= 0; i--) if (this.canMove(t[i])) return t[i]; return null; }
   topUsable(x, y) { const t = this.tile(x, y); if (!t) return null; for (let i = t.length - 1; i >= 0; i--) { const a = this.attr(t[i].id); if (!a.ground && !a.groundBorder) return t[i]; } return t[t.length - 1] || null; }
   canDropOn(x, y) { const t = this.tile(x, y); if (!this.hasGround(t)) return false; return !t.some(i => { const a = this.attr(i.id); return a.onBottom && a.notWalkable && !a.hangable; }); }
   findItem(uid) { for (const [k, t] of this.tiles) { const i = t.findIndex(e => e.u === uid); if (i >= 0) { const [x, y] = k.split(',').map(Number); return { x, y, item: t[i], index: i }; } } return null; }

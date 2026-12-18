@@ -123,24 +123,35 @@ export class Things {
     return true;
   }
   effectFrames(id) { const t = this.dat.effect.get(id); return t ? t.groups[0].frames : 0; }
-  // Outfit-Bild (eingefärbt) für Richtung/Frame; gecacht
+  // Outfit picture (colored) for direction/frame, optional mount; cached
   outfitCanvas(o, dir, walking, frame) {
     const t = this.dat.outfit.get(o.type); if (!t) return null;
+    const mt = o.mount ? this.dat.outfit.get(o.mount) : null;
     const g = (walking && t.groups[1]) ? t.groups[1] : t.groups[0];
     const fr = frame % g.frames;
-    const key = `${o.type}|${o.head}|${o.body}|${o.legs}|${o.feet}|${o.addons}|${dir}|${walking ? 1 : 0}|${fr}`;
+    const key = `${o.type}|${o.head}|${o.body}|${o.legs}|${o.feet}|${o.addons}|${o.mount || 0}|${dir}|${walking ? 1 : 0}|${fr}`;
     let c = this.outfitCache.get(key); if (c) return c;
-    const W = g.w * 32, H = g.h * 32;
+    let W = g.w * 32, H = g.h * 32; let mg = null;
+    if (mt) { mg = (walking && mt.groups[1]) ? mt.groups[1] : mt.groups[0]; W = Math.max(W, mg.w * 32); H = Math.max(H, mg.h * 32); }
     c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+    const z = mt && g.pz > 1 ? 1 : 0;
+    if (mg) this._drawOutfitLayers(ctx, mg, dir, frame % mg.frames, 0, 1, null, W, H);
     const cols = [o.head, o.body, o.legs, o.feet].map(outfitColor);
+    this._drawOutfitLayers(ctx, g, dir, fr, z, o.addons, cols, W, H);
+    c._disp = (mt ? mt.a.displacement : t.a.displacement) || [8, 8];
+    this.outfitCache.set(key, c);
+    if (this.outfitCache.size > 4000) this.outfitCache.clear();
+    return c;
+  }
+  _drawOutfitLayers(ctx, g, dir, fr, z, addons, cols, W, H) {
     const px = Math.min(dir, g.px - 1);
     for (let addon = 0; addon < g.py; addon++) {
-      if (addon > 0 && !(o.addons & (1 << (addon - 1)))) continue;
+      if (addon > 0 && !(addons & (1 << (addon - 1)))) continue;
       for (let hy = 0; hy < g.h; hy++) for (let wx = 0; wx < g.w; wx++) {
-        const idx = (L) => (((((fr * g.pz + 0) * g.py + addon) * g.px + px) * g.layers + L) * g.h + hy) * g.w + wx;
+        const idx = (L) => (((((fr * g.pz + z) * g.py + addon) * g.px + px) * g.layers + L) * g.h + hy) * g.w + wx;
         const base = this.spr.canvas(g.spr[idx(0)]); if (!base) continue;
         const dx = W - 32 - wx * 32, dy = H - 32 - hy * 32;
-        if (g.layers > 1) {
+        if (g.layers > 1 && cols) {
           const tmpl = this.spr.canvas(g.spr[idx(1)]);
           if (tmpl) {
             const b = base._img.data, tp = tmpl._img.data; const out = new ImageData(32, 32); const od = out.data;
@@ -161,10 +172,16 @@ export class Things {
         ctx.drawImage(base, dx, dy);
       }
     }
-    c._disp = t.a.displacement || [8, 8];
-    this.outfitCache.set(key, c);
-    if (this.outfitCache.size > 4000) this.outfitCache.clear();
-    return c;
+  }
+  // Item icon (32x32, for UI)
+  itemIcon(id, count) {
+    const key = 'i' + id + '|' + (count || 1); let c = this.outfitCache.get(key); if (c) return c;
+    const t = this.item(id); c = document.createElement('canvas'); c.width = c.height = 32; const ctx = c.getContext('2d');
+    if (t) {
+      if (t.custom) ctx.drawImage(t.custom, 0, 0);
+      else { const g = t.groups[0]; const tmp = document.createElement('canvas'); tmp.width = g.w * 32; tmp.height = g.h * 32; this.drawItem(tmp.getContext('2d'), id, tmp.width - 32 + (t.a.displacement ? t.a.displacement[0] : 0), tmp.height - 32 + (t.a.displacement ? t.a.displacement[1] : 0), 0, 0, count, 0); if (g.w > 1 || g.h > 1) ctx.drawImage(tmp, 0, 0, 32, 32); else ctx.drawImage(tmp, 0, 0); }
+    }
+    this.outfitCache.set(key, c); return c;
   }
   walkFrames(type) { const t = this.dat.outfit.get(type); if (!t) return 1; const g = t.groups[1] || t.groups[0]; return g.frames; }
 }

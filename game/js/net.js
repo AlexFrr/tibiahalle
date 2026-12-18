@@ -7,18 +7,20 @@ function wrapConn(sendFn, closeFn) { return { send: sendFn, close: closeFn, onme
 
 export function makeRoomCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 
-const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] };
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' },
+  // public relay as a fallback for difficult networks (may be unavailable)
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }] };
 
 // ---------- Host-Seite ----------
 export function hostPeer(code, onConn, onStatus) {
   return new Promise((resolve, reject) => {
-    if (!window.Peer) { reject(new Error('PeerJS nicht geladen')); return; }
+    if (!window.Peer) { reject(new Error('PeerJS not loaded')); return; }
     const peer = new window.Peer(PREFIX + code, { config: ICE, debug: 0 });
     let opened = false;
-    peer.on('open', () => { opened = true; onStatus && onStatus('Raum offen: ' + code); resolve({ stop: () => peer.destroy() }); });
-    peer.on('error', e => { if (!opened) reject(e); else onStatus && onStatus('Raum-Fehler: ' + e.type); });
+    peer.on('open', () => { opened = true; onStatus && onStatus('Room open: ' + code); resolve({ stop: () => peer.destroy() }); });
+    peer.on('error', e => { if (!opened) reject(e); else onStatus && onStatus('Room error: ' + e.type); });
     let lastWarn = 0;
-    peer.on('disconnected', () => { if (!opened || peer.destroyed) return; if (Date.now() - lastWarn > 60000) { lastWarn = Date.now(); onStatus && onStatus('Verbindung zum Raum-Server kurz weg – verbinde neu… (laufende Spiele bleiben verbunden)'); } setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) { } }, 3000); });
+    peer.on('disconnected', () => { if (!opened || peer.destroyed) return; if (Date.now() - lastWarn > 60000) { lastWarn = Date.now(); onStatus && onStatus('Lost the room server for a moment – reconnecting… (running games stay connected)'); } setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) { } }, 3000); });
     peer.on('error', e => { if (!opened) { try { peer.destroy(); } catch (x) { } } });
     peer.on('connection', dc => {
       const c = wrapConn(o => { if (dc.open) dc.send(JSON.stringify(o)); }, () => dc.close());
@@ -31,11 +33,11 @@ export function hostPeer(code, onConn, onStatus) {
 }
 
 export function hostWS(port, onConn, onStatus) {
-  if (!window.require) return Promise.reject(new Error('Nur in der exe verfügbar'));
+  if (!window.require) return Promise.reject(new Error('only available in the exe'));
   return new Promise((resolve, reject) => {
     const { WebSocketServer } = window.require(window.NM_DIR ? window.require('path').join(window.NM_DIR, 'ws') : 'ws');
     const wss = new WebSocketServer({ port, host: '0.0.0.0' });
-    wss.on('listening', () => { onStatus && onStatus('IP-Server läuft auf Port ' + port); resolve({ stop: () => wss.close() }); });
+    wss.on('listening', () => { onStatus && onStatus('IP server running on port ' + port); resolve({ stop: () => wss.close() }); });
     wss.on('error', e => reject(e));
     wss.on('connection', ws => {
       const c = wrapConn(o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, () => ws.close());
@@ -61,10 +63,10 @@ export function hostBC(room, onConn) {
 // ---------- Client-Seite ----------
 export function joinPeer(code) {
   return new Promise((resolve, reject) => {
-    if (!window.Peer) { reject(new Error('PeerJS nicht geladen')); return; }
+    if (!window.Peer) { reject(new Error('PeerJS not loaded')); return; }
     const peer = new window.Peer({ config: ICE, debug: 0 });
-    const timer = setTimeout(() => { reject(new Error('Zeitüberschreitung – Raum nicht erreichbar')); try { peer.destroy(); } catch (e) { } }, 20000);
-    peer.on('error', e => { clearTimeout(timer); reject(new Error(e.type === 'peer-unavailable' ? 'Raum ' + code + ' nicht gefunden' : 'Verbindungsfehler: ' + e.type)); });
+    const timer = setTimeout(() => { reject(new Error('Timeout – room not reachable')); try { peer.destroy(); } catch (e) { } }, 20000);
+    peer.on('error', e => { clearTimeout(timer); reject(new Error(e.type === 'peer-unavailable' ? 'Room ' + code + ' not found (is the host online?)' : 'Connection error: ' + e.type)); });
     peer.on('open', () => {
       const dc = peer.connect(PREFIX + code.toUpperCase().trim(), { reliable: true });
       const c = wrapConn(o => { if (dc.open) dc.send(JSON.stringify(o)); }, () => { dc.close(); peer.destroy(); });
@@ -80,9 +82,9 @@ export function joinWS(addr) {
     let a = addr.trim(); if (!a.includes(':')) a += ':' + DEFAULT_PORT;
     const ws = new WebSocket('ws://' + a);
     const c = wrapConn(o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, () => ws.close());
-    const timer = setTimeout(() => { reject(new Error('Zeitüberschreitung – ' + a + ' nicht erreichbar')); ws.close(); }, 10000);
+    const timer = setTimeout(() => { reject(new Error('Timeout – ' + a + ' not reachable')); ws.close(); }, 10000);
     ws.onopen = () => { clearTimeout(timer); resolve(c); };
-    ws.onerror = () => { clearTimeout(timer); reject(new Error(a + ' nicht erreichbar')); };
+    ws.onerror = () => { clearTimeout(timer); reject(new Error(a + ' not reachable')); };
     ws.onmessage = ev => { try { c.onmessage(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
     ws.onclose = () => { if (!c._closed) { c._closed = true; c.onclose(); } };
   });

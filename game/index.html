@@ -1,76 +1,113 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Tibia Spielehalle</title>
+<title>Tibia Arcade</title>
 <link rel="stylesheet" href="css/style.css">
 <script src="vendor/peerjs.min.js"></script>
 </head>
 <body>
-<div id="loading">Lade Tibia-Daten…</div>
+<div id="loading">Loading Tibia data…</div>
 
-<!-- Startbildschirm -->
+<!-- Start screen -->
 <div id="start" class="hidden">
-  <div class="panel startpanel">
-    <h1>Tibia Spielehalle</h1>
+  <div class="win startwin">
+    <div class="wtitle">Tibia Arcade</div>
     <div class="row">
       <div class="col">
-        <label>Name <input id="sName" maxlength="20" placeholder="Dein Name"></label>
-        <div class="outfitbox">
-          <canvas id="sPreview" width="128" height="128"></canvas>
-          <div class="ofctrl">
-            <div class="ofname"><button id="ofPrev">◀</button> <span id="ofName"></span> <button id="ofNext">▶</button></div>
-            <div><label><input type="radio" name="sex" value="m" checked> Männlich</label> <label><input type="radio" name="sex" value="f"> Weiblich</label></div>
-            <div><label><input type="checkbox" id="ad1"> Addon 1</label> <label><input type="checkbox" id="ad2"> Addon 2</label></div>
-            <div class="parts"><button data-p="head" class="sel">Kopf</button><button data-p="body">Körper</button><button data-p="legs">Beine</button><button data-p="feet">Füße</button></div>
-            <div id="palette"></div>
-          </div>
-        </div>
+        <label>Character name <input id="sName" maxlength="20" placeholder="Your name"></label>
+        <div class="startoutfit"><canvas id="sPreview" width="96" height="96"></canvas><div><div id="sOutfitName" class="gold"></div><button id="btnStartOutfit">Choose outfit…</button></div></div>
       </div>
-      <div class="col conn">
-        <h3>Spiel starten (Host)</h3>
-        <p class="hint">Du bist der Host. Deine Freunde kommen mit dem <b>Raumcode</b> rein, eine IP brauchen sie nicht.</p>
-        <label><input type="checkbox" id="optWS" checked> Zusätzlich per IP erreichbar (Port <input id="optPort" value="7272" size="5">)</label>
-        <button id="btnHost" class="big">Raum erstellen</button>
-        <h3>Beitreten</h3>
-        <input id="joinCode" placeholder="Raumcode (z. B. K7QX2M) oder IP (z. B. 192.168.0.5)">
-        <button id="btnJoin" class="big">Beitreten</button>
+      <div class="col">
+        <div class="sect">Host a room</div>
+        <label>Room code <input id="hostCode" maxlength="8" style="width:110px;text-transform:uppercase"> <button id="btnNewCode" title="New random code">↻</button></label>
+        <label id="contWrap"><input type="checkbox" id="optContinue" checked> Continue saved room <span id="saveInfo" class="hint"></span></label>
+        <label><input type="checkbox" id="optWS" checked> Also reachable via IP (port <input id="optPort" value="7272" size="5">)</label>
+        <button id="btnHost" class="big">Create room</button>
+        <div class="sect">Join a room</div>
+        <input id="joinCode" placeholder="Room code (e.g. K7QX2M) or IP (e.g. 192.168.0.5)">
+        <button id="btnJoin" class="big">Join</button>
         <div id="startErr" class="err"></div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Spiel -->
+<!-- Game -->
 <div id="game" class="hidden">
   <div id="left">
     <canvas id="view"></canvas>
-    <div id="chatwrap">
+    <div id="console">
       <div id="chatlog"></div>
-      <input id="chatin" placeholder="Enter zum Schreiben – /hilfe für Befehle" maxlength="255">
+      <input id="chatin" placeholder="Press Enter to talk – /help for commands" maxlength="255">
     </div>
   </div>
   <div id="side">
-    <div class="box"><h4>Verbindung</h4><div id="connInfo"></div></div>
-    <div class="box"><h4>Spieler</h4><div id="players"></div></div>
-    <div class="box"><h4>Spiele</h4><div id="games"></div></div>
-    <div class="box" id="ludoBox"><h4>Ludo</h4>
-      <label><input type="checkbox" id="ludoAuto"> Automatisch ziehen nach Würfeln</label>
-      <label>Figuren: <select id="ludoSkin"></select></label>
+    <div class="mwin"><div class="mtitle">Minimap <span class="mbtns"><button id="mmIn">+</button><button id="mmOut">−</button></span></div><canvas id="minimap" width="184" height="124"></canvas></div>
+    <div class="mwin"><div class="mtitle">Inventory</div>
+      <div id="eq">
+        <div class="slot" data-slot="neck"></div><div class="slot" data-slot="head"></div><div class="slot" data-slot="back"></div>
+        <div class="slot" data-slot="left"></div><div class="slot" data-slot="body"></div><div class="slot" data-slot="right"></div>
+        <div class="slot" data-slot="ring"></div><div class="slot" data-slot="legs"></div><div class="slot" data-slot="ammo"></div>
+        <div></div><div class="slot" data-slot="feet"></div><div></div>
+      </div>
+      <div class="btnrow"><button id="btnOutfit">Outfit</button><button id="btnCreative" class="hidden">Creative</button><button id="btnSettings">Settings</button></div>
     </div>
-    <div class="box"><h4>Steuerung</h4><div class="help">
-      Laufen: Pfeiltasten / WASD (Diagonal Q E Y C), Linksklick auf Boden<br>
-      Item ziehen: Linke Maustaste halten &amp; ziehen (Shift = ganzer Stapel)<br>
-      Benutzen: Rechtsklick (Hebel, Würfel, Ludo-Figur, Reversi-Stein umdrehen)<br>
-      Ansehen: Shift + Linksklick · Drehen: Strg + Pfeil<br>
-      Chat: Enter · Befehle: /hilfe
-    </div><button id="btnOutfit">Outfit ändern</button></div>
+    <div class="mwin"><div class="mtitle" id="contTitle">Backpack</div><div id="cont"></div></div>
+    <div class="mwin"><div class="mtitle">Players</div><div id="players"></div></div>
+    <div class="mwin"><div class="mtitle">Games</div><div id="games"></div></div>
+    <div class="mwin"><div class="mtitle">Connection</div><div id="connInfo"></div></div>
   </div>
 </div>
 
-<div id="outfitDlg" class="hidden"><div class="panel"><h3>Outfit ändern</h3><div id="outfitDlgBody"></div><button id="ofOk" class="big">Übernehmen</button> <button id="ofCancel">Abbrechen</button></div></div>
+<!-- Outfit window -->
+<div id="outfitWin" class="overlay hidden"><div class="win outfitwin">
+  <div class="wtitle">Customise Character</div>
+  <div class="row">
+    <div class="oflist"><input id="ofSearch" placeholder="Search outfit…"><label id="ofAllWrap" class="hint"><input type="checkbox" id="ofAll"> show all looktypes</label><div id="ofList"></div></div>
+    <div class="ofmid">
+      <canvas id="ofPreview" width="160" height="160"></canvas>
+      <div class="ofrot"><button id="ofRotL">⟲</button><label><input type="checkbox" id="ofWalk" checked> walk</label><button id="ofRotR">⟳</button></div>
+      <div class="gold" id="ofTitle"></div>
+      <div><label class="inl"><input type="checkbox" id="ad1"> Addon 1</label> <label class="inl"><input type="checkbox" id="ad2"> Addon 2</label></div>
+      <div><label class="inl"><input type="radio" name="sex" value="m" checked> Male</label> <label class="inl"><input type="radio" name="sex" value="f"> Female</label></div>
+      <label>Mount <select id="ofMount"></select></label>
+    </div>
+    <div class="ofcolors">
+      <div class="parts"><button data-p="head" class="sel">Head</button><button data-p="body">Primary</button><button data-p="legs">Secondary</button><button data-p="feet">Detail</button></div>
+      <div id="palette"></div>
+    </div>
+  </div>
+  <div class="wbtns"><button id="ofOk">Ok</button> <button id="ofCancel">Cancel</button></div>
+</div></div>
 
-<div id="modal" class="hidden"><div class="panel modalbox"><div id="modalText"></div><div id="modalExtra"></div><div class="modalbtns"><button id="modalOk">Ok</button> <button id="modalCancel">Cancel</button></div></div></div>
+<!-- Creative window -->
+<div id="creativeWin" class="floatwin hidden"><div class="wtitle dragbar">Creative <button class="x" id="crClose">×</button></div>
+  <div class="crhead"><input id="crSearch" placeholder="Search name or ID…"><select id="crCat"></select></div>
+  <div class="hint">Drag onto the map or into your backpack · click = into backpack · drop items here to delete them</div>
+  <div id="crGrid"></div><button id="crMore" class="hidden">Show more</button>
+</div>
+
+<!-- Settings -->
+<div id="settingsWin" class="overlay hidden"><div class="win setwin">
+  <div class="wtitle">Settings</div>
+  <label><input type="checkbox" data-set="showNames" checked> Show names and health bars</label>
+  <label><input type="checkbox" data-set="showFps"> Show FPS</label>
+  <div class="sect">Admin (affects everyone)</div>
+  <label>Walking speed <input type="range" id="setSpeed" min="120" max="600" step="10"> <span id="setSpeedV"></span> ms per step</label>
+  <label><input type="checkbox" id="setTibiaRange"> Tibia rules: must stand next to items/players to move or push them</label>
+  <div class="sect">Controls</div>
+  <div class="help">Walk: arrow keys / WASD, diagonals Q E Z C or numpad · Left-click a field = walk there<br>
+  Drag items with the left mouse button (Ctrl = whole stack, Shift = one, otherwise amount dialog)<br>
+  Drag a player onto a neighbouring field = push him · Right-click (or Ctrl+click) = use · Shift+click = look<br>
+  Ctrl+arrow = turn · Enter = chat · Esc = cancel · F12 console · F5 reload</div>
+  <div class="wbtns"><button id="setClose">Close</button></div>
+</div></div>
+
+<!-- Game windows (e.g. Uno) -->
+<div id="gameWin" class="floatwin hidden"><div class="wtitle dragbar"><span id="gwTitle">Game</span> <button class="x" id="gwClose">×</button></div><div id="gwBody"></div></div>
+
+<div id="modal" class="overlay hidden"><div class="win modalbox"><div class="wtitle">Tibia Arcade</div><div id="modalText"></div><div id="modalExtra"></div><div class="wbtns"><button id="modalOk">Ok</button> <button id="modalCancel">Cancel</button></div></div></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 # Tibia Spielehalle
 
 Eigenes Multiplayer-Spiel mit Tibia-Sprites (Client 10.98) zum Zocken von Brettspielen mit Freunden –
-ohne OT-Server. Die Map ist die Spielehalle vom eigenen OT (forgotten.otbm, Bereich 33055–33134 / 32805–32869, Ebene 7).
+ohne OT-Server. Die Map ist eine eigene Arcade (tools/map_builder.py), gebaut mit RME-Wandpinseln; die Spielbretter stammen aus der Spielehalle vom eigenen OT (forgotten.otbm).
 
 ## Aufbau
 | Ordner | Inhalt |
@@ -23,7 +23,7 @@ Neue Datei in `game/js/games/`, Objekt mit:
 - `id`, `name`, `aliases`, `area: [x0,y0,x1,y1]`, `spawn: [x,y]`
 - `setup(host)` – Items/Hebel/Vorrat platzieren (siehe `common.js`: `put`, `lever`, `tagZone`, `stdReset`)
 - optional `onUse`, `onMove`, `onStep`, `onBump`, `commands`, `actions`
-Dann in `game/js/main.js` in die Spieleliste eintragen und `version.json` hochzählen.
+Dann in `game/js/games/index.js` eintragen und `version.json` hochzählen. Platz auf der Map: `tools/map_builder.py` (danach `python3 map_builder.py`).
 Eigene Items (ohne Tibia-Sprite) in `game/js/custom.js` (IDs ab 100000).
 
 ## Befehle im Spiel

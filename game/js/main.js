@@ -1,158 +1,296 @@
 import { parseDat, SprFile, Things, loadBinary, loadJSON, outfitColor } from './tibia.js';
 import { World } from './world.js';
-import { Host } from './host.js';
+import { Host, SLOTS, STEP_MS } from './host.js';
 import { Client } from './client.js';
 import { registerCustom } from './custom.js';
+import { BitmapFont, loadImage } from './font.js';
+import { Minimap } from './minimap.js';
 import { hostPeer, hostWS, hostBC, joinPeer, joinWS, joinBC, makeRoomCode, localIPs } from './net.js';
-import ludo, { SKINS } from './games/ludo.js';
-import boards from './games/boards.js';
-import football from './games/football.js';
+import allGames from './games/index.js';
+import { SKINS } from './games/ludo.js';
 
 const $ = id => document.getElementById(id);
-const SPAWN = [33095, 32851];
 const params = new URLSearchParams(location.search);
 const store = { get(k, d) { try { const v = localStorage.getItem('th_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('th_' + k, JSON.stringify(v)); } catch (e) { } } };
-
-let things, names, ids, map, outfits, client, host = null, conn = null, gamesMeta = [];
+let things, names, ids, map, layout, outfits, extra, font, client, host = null, conn = null, minimap = null, gamesMeta = [];
+const settings = Object.assign({ showNames: true, showFps: false }, store.get('settings', {}));
 
 async function boot() {
   if (window.require) { window.APP_DIR = window.require('path').dirname(decodeURIComponent(new URL(location.href).pathname).replace(/^\/([A-Za-z]:)/, '$1')); window.DATA_DIR = params.get('datadir'); window.NM_DIR = params.get('nm'); }
   window.GAME_VERSION = (await loadJSON('version.json')).version;
-  document.title = 'Tibia Spielehalle v' + window.GAME_VERSION;
+  document.title = 'Tibia Arcade v' + window.GAME_VERSION;
   const [datBuf, sprBuf] = await Promise.all([loadBinary('data/Tibia.dat'), loadBinary('data/Tibia.spr')]);
   things = new Things(parseDat(datBuf), new SprFile(sprBuf));
-  names = await loadJSON('assets/names.json'); Object.assign(names, registerCustom(things));
-  ids = await loadJSON('assets/ids.json'); map = await loadJSON('assets/map.json'); outfits = (await loadJSON('assets/outfits.json')).filter(o => things.dat.outfit.has(o.m || o.f));
+  names = await loadJSON('assets/names.json'); Object.assign(names, registerCustom(things)); window._names = names;
+  ids = await loadJSON('assets/ids.json'); map = await loadJSON('assets/map.json'); layout = await loadJSON('assets/layout.json');
+  extra = await loadJSON('assets/extra.json'); extra.c2s = {}; for (const [s, c] of Object.entries(extra.s2c)) if (!extra.c2s[c]) extra.c2s[c] = s;
+  window.MAP_VERSION = layout.mapVersion || 1;
+  outfits = (await loadJSON('assets/outfits.json')).filter(o => things.dat.outfit.has(o.m || o.f));
+  font = new BitmapFont(await loadImage('assets/otc/verdana-11px-rounded_cp1252.png'), { glyph: 16, yOffset: -2, spacingX: -1, spaceWidth: 4 });
   $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
-  setupOutfitEditor();
-  $('sName').value = store.get('name', ''); $('joinCode').value = store.get('lastJoin', '');
-  $('btnHost').onclick = () => startHost().catch(err);
-  $('btnJoin').onclick = () => startJoin().catch(err);
-  if (params.get('auto') === 'host') { $('sName').value = params.get('name') || 'Host'; startHost().catch(err); }
-  if (params.get('auto') === 'join') { $('sName').value = params.get('name') || 'Gast'; $('joinCode').value = params.get('code') || ''; startJoin().catch(err); }
+  setupOutfitWindow(); setupStart(); setupModals(); setupDraggable();
+  if (params.get('auto') === 'host') { $('sName').value = params.get('name') || 'Host'; if (params.get('code')) $('hostCode').value = params.get('code'); if (params.get('fresh')) $('optContinue').checked = false; startHost().catch(err); }
+  if (params.get('auto') === 'join') { $('sName').value = params.get('name') || 'Guest'; $('joinCode').value = params.get('code') || ''; startJoin().catch(err); }
 }
 function err(e) { console.error(e); $('startErr').textContent = String(e.message || e); $('btnHost').disabled = $('btnJoin').disabled = false; }
 
-// ---------------- Outfit-Editor ----------------
-let outfit = store.get('outfit', { idx: 0, sex: 'm', head: 78, body: 69, legs: 58, feet: 76, addons: 0 }); let part = 'head';
-function currentOutfit() { const o = outfits[outfit.idx] || outfits[0]; const type = (outfit.sex === 'f' ? (o.f || o.m) : (o.m || o.f)); return { type, head: outfit.head, body: outfit.body, legs: outfit.legs, feet: outfit.feet, addons: outfit.addons }; }
-function setupOutfitEditor() {
+// ================= Outfit window =================
+let outfit = Object.assign({ type: 128, head: 78, body: 69, legs: 58, feet: 76, addons: 0, mount: 0 }, store.get('outfit2', {}));
+let ofEdit = null, ofPart = 'head', ofDir = 2, ofCallback = null;
+function outfitName(type) { const o = outfits.find(o => o.m === type || o.f === type); return o ? o.name : 'Looktype ' + type; }
+function setupOutfitWindow() {
   const pal = $('palette');
-  for (let i = 0; i < 133; i++) { const d = document.createElement('div'); const [r, g, b] = outfitColor(i); d.style.background = `rgb(${r},${g},${b})`; d.onclick = () => { outfit[part] = i; refreshOutfit(); }; pal.appendChild(d); }
-  $('ofPrev').onclick = () => { outfit.idx = (outfit.idx - 1 + outfits.length) % outfits.length; refreshOutfit(); };
-  $('ofNext').onclick = () => { outfit.idx = (outfit.idx + 1) % outfits.length; refreshOutfit(); };
-  document.querySelectorAll('input[name=sex]').forEach(r => r.onchange = () => { outfit.sex = r.value; refreshOutfit(); });
-  $('ad1').onchange = $('ad2').onchange = () => { outfit.addons = ($('ad1').checked ? 1 : 0) | ($('ad2').checked ? 2 : 0); refreshOutfit(); };
-  document.querySelectorAll('.parts button').forEach(b => b.onclick = () => { part = b.dataset.p; document.querySelectorAll('.parts button').forEach(x => x.classList.toggle('sel', x === b)); refreshOutfit(); });
-  let dir = 2; setInterval(() => { dir = (dir + 1) % 4; drawPreview(dir); }, 1200);
-  refreshOutfit();
+  for (let i = 0; i < 133; i++) { const d = document.createElement('div'); const [r, g, b] = outfitColor(i); d.style.background = `rgb(${r},${g},${b})`; d.onclick = () => { ofEdit[ofPart] = i; refreshOutfitWin(); }; pal.appendChild(d); }
+  document.querySelectorAll('.parts button').forEach(b => b.onclick = () => { ofPart = b.dataset.p; document.querySelectorAll('.parts button').forEach(x => x.classList.toggle('sel', x === b)); refreshOutfitWin(); });
+  $('ad1').onchange = $('ad2').onchange = () => { ofEdit.addons = ($('ad1').checked ? 1 : 0) | ($('ad2').checked ? 2 : 0); refreshOutfitWin(); };
+  document.querySelectorAll('input[name=sex]').forEach(r => r.onchange = () => { const o = outfits.find(o => o.m === ofEdit.type || o.f === ofEdit.type); if (o) { const t = r.value === 'f' ? (o.f || o.m) : (o.m || o.f); ofEdit.type = t; } refreshOutfitWin(); buildOutfitList(); });
+  $('ofRotL').onclick = () => { ofDir = (ofDir + 3) % 4; }; $('ofRotR').onclick = () => { ofDir = (ofDir + 1) % 4; };
+  $('ofSearch').oninput = buildOutfitList; $('ofAll').onchange = buildOutfitList;
+  const ms = $('ofMount'); ms.innerHTML = '<option value="0">– none –</option>' + extra.mounts.map(m => `<option value="${m.type}">${m.name}</option>`).join('');
+  ms.onchange = () => { ofEdit.mount = parseInt(ms.value) || 0; refreshOutfitWin(); };
+  $('ofOk').onclick = () => { $('outfitWin').classList.add('hidden'); outfit = { ...ofEdit }; store.set('outfit2', outfit); updateStartPreview(); ofCallback && ofCallback(outfit); };
+  $('ofCancel').onclick = () => $('outfitWin').classList.add('hidden');
+  let f = 0; setInterval(() => { f++; if (!$('outfitWin').classList.contains('hidden')) drawOutfit($('ofPreview'), ofEdit, ofDir, $('ofWalk').checked, f, 2); if (!$('start').classList.contains('hidden')) drawOutfit($('sPreview'), outfit, 2, false, 0, 1.5); }, 120);
 }
-function refreshOutfit() {
-  const o = outfits[outfit.idx] || outfits[0]; $('ofName').textContent = o.name;
-  document.querySelector(`input[name=sex][value=${outfit.sex}]`).checked = true; $('ad1').checked = !!(outfit.addons & 1); $('ad2').checked = !!(outfit.addons & 2);
-  [...$('palette').children].forEach((d, i) => d.classList.toggle('sel', i === outfit[part]));
-  store.set('outfit', outfit); drawPreview(2);
+function openOutfitWindow(cb) { ofEdit = { ...outfit }; ofCallback = cb; $('ofAllWrap').classList.toggle('hidden', !(client && amAdmin())); $('outfitWin').classList.remove('hidden'); refreshOutfitWin(); buildOutfitList(); }
+function buildOutfitList() {
+  const q = $('ofSearch').value.toLowerCase(); const sex = document.querySelector('input[name=sex]:checked').value; const el = $('ofList'); el.innerHTML = '';
+  let list = outfits.map(o => ({ name: o.name, type: sex === 'f' ? (o.f || o.m) : (o.m || o.f) }));
+  if ($('ofAll').checked) { list = []; for (const id of things.dat.outfit.keys()) list.push({ name: outfitName(id) + ' (' + id + ')', type: id }); }
+  for (const o of list) {
+    if (q && !o.name.toLowerCase().includes(q)) continue;
+    const d = document.createElement('div'); d.className = 'ofitem' + (o.type === ofEdit.type ? ' sel' : ''); d.textContent = o.name;
+    d.onclick = () => { ofEdit.type = o.type; refreshOutfitWin(); el.querySelectorAll('.ofitem').forEach(x => x.classList.toggle('sel', x === d)); };
+    el.appendChild(d);
+  }
 }
-function drawPreview(dir) {
-  const cv = $('sPreview'); const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, 128, 128);
-  const img = things.outfitCanvas(currentOutfit(), dir, false, 0); if (img) ctx.drawImage(img, 0, 0, img.width, img.height, 128 - img.width * 2, 128 - img.height * 2, img.width * 2, img.height * 2);
+function refreshOutfitWin() {
+  $('ofTitle').textContent = outfitName(ofEdit.type); $('ad1').checked = !!(ofEdit.addons & 1); $('ad2').checked = !!(ofEdit.addons & 2); $('ofMount').value = String(ofEdit.mount || 0);
+  const o = outfits.find(o => o.f === ofEdit.type); document.querySelector(`input[name=sex][value=${o && o.f === ofEdit.type && o.m !== ofEdit.type ? 'f' : 'm'}]`).checked = true;
+  [...$('palette').children].forEach((d, i) => d.classList.toggle('sel', i === ofEdit[ofPart]));
 }
+function drawOutfit(cv, o, dir, walking, f, scale) {
+  const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height);
+  const nf = things.walkFrames(o.mount || o.type); const frame = walking && nf > 1 ? 1 + (f % (nf - 1)) : 0;
+  const img = things.outfitCanvas(o, dir, walking, frame); if (!img) return;
+  const w = img.width * scale, h = img.height * scale; ctx.drawImage(img, (cv.width - w) / 2 - 6 * scale, (cv.height - h) / 2 - 6 * scale, w, h);
+}
+function updateStartPreview() { $('sOutfitName').textContent = outfitName(outfit.type) + (outfit.mount ? ' on ' + (extra.mounts.find(m => m.type === outfit.mount) || {}).name : ''); }
 
-// ---------------- Spiel ----------------
-function modal(text, extraHtml, onOpen) {
+// ================= Modals =================
+let modalOpenFlag = false;
+function modal(text, extraHtml, onOpen, okOnly) {
   return new Promise(res => {
-    $('modalText').textContent = text; $('modalExtra').innerHTML = extraHtml || ''; $('modal').classList.remove('hidden');
-    const done = v => { $('modal').classList.add('hidden'); window.removeEventListener('keydown', key, true); res(v); };
-    const key = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(get()); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
-    let get = () => true; if (onOpen) get = onOpen() || get;
+    $('modalText').textContent = text; $('modalExtra').innerHTML = extraHtml || ''; $('modal').classList.remove('hidden'); $('modalCancel').classList.toggle('hidden', !!okOnly); modalOpenFlag = true;
+    let get = () => true;
+    const done = v => { $('modal').classList.add('hidden'); modalOpenFlag = false; window.removeEventListener('keydown', key, true); res(v); };
+    const key = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(get()); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+    if (onOpen) get = onOpen() || get;
     $('modalOk').onclick = () => done(get()); $('modalCancel').onclick = () => done(null);
-    window.addEventListener('keydown', key, true); $('modalOk').focus();
+    window.addEventListener('keydown', key, true);
   });
 }
+function setupModals() {
+  $('btnSettings').onclick = openSettings; $('setClose').onclick = () => $('settingsWin').classList.add('hidden');
+  document.querySelectorAll('[data-set]').forEach(cb => { cb.checked = !!settings[cb.dataset.set]; cb.onchange = () => { settings[cb.dataset.set] = cb.checked; store.set('settings', settings); }; });
+  $('setSpeed').oninput = () => { $('setSpeedV').textContent = $('setSpeed').value; };
+  $('setSpeed').onchange = () => client && client.send({ r: 'say', text: '/speed ' + $('setSpeed').value });
+  $('setTibiaRange').onchange = () => client && client.send({ r: 'say', text: '/tibiarange' });
+}
+function openSettings() {
+  const st = client ? client.world.settings : {}; $('setSpeed').value = st.stepMs || STEP_MS; $('setSpeedV').textContent = $('setSpeed').value; $('setTibiaRange').checked = !!st.tibiaRange;
+  $('setSpeed').disabled = $('setTibiaRange').disabled = !amAdmin(); $('settingsWin').classList.remove('hidden');
+}
+function setupDraggable() {
+  document.querySelectorAll('.floatwin').forEach(w => {
+    const bar = w.querySelector('.dragbar'); let sx, sy, ox, oy, on = false;
+    bar.addEventListener('mousedown', e => { if (e.target.tagName === 'BUTTON') return; on = true; sx = e.clientX; sy = e.clientY; const r = w.getBoundingClientRect(); ox = r.left; oy = r.top; e.preventDefault(); });
+    document.addEventListener('mousemove', e => { if (!on) return; w.style.left = Math.max(0, ox + e.clientX - sx) + 'px'; w.style.top = Math.max(0, oy + e.clientY - sy) + 'px'; w.style.right = 'auto'; });
+    document.addEventListener('mouseup', () => on = false);
+  });
+}
+
+// ================= UI bridge for the client =================
 const ui = {
+  chat(text, color) { const d = document.createElement('div'); d.textContent = new Date().toTimeString().slice(0, 5) + ' ' + text; d.style.color = color || '#ccc'; const log = $('chatlog'); const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20; log.appendChild(d); while (log.children.length > 400) log.firstChild.remove(); if (atBottom) log.scrollTop = log.scrollHeight; },
   confirm(text) { return modal(text).then(v => !!v); },
+  alert(text) { return modal(text, '', null, true); },
   askCount(max, name) {
-    return modal('Move how many? (' + name + ')', `<div class="cnt"><input type="range" id="cntR" min="1" max="${max}" value="${max}"><input id="cntN" type="number" min="1" max="${max}" value="${max}" style="width:60px"></div>`, () => {
-      const r = $('cntR'), n = $('cntN'); r.oninput = () => n.value = r.value; n.oninput = () => r.value = n.value; setTimeout(() => n.select(), 0);
+    return modal('Move how many? (' + name + ')', `<div class="cnt2"><input type="range" id="cntR" min="1" max="${max}" value="${max}"><input id="cntN" type="number" min="1" max="${max}" value="${max}" style="width:64px"></div>`, () => {
+      const r = $('cntR'), n = $('cntN'); r.oninput = () => n.value = r.value; n.oninput = () => r.value = n.value; setTimeout(() => { n.focus(); n.select(); }, 0);
       return () => Math.max(1, Math.min(max, parseInt(n.value) || 1));
     });
   },
-  chat(text, color) { const d = document.createElement('div'); const t = new Date(); d.textContent = t.toTimeString().slice(0, 5) + ' ' + text; d.style.color = color || '#ddd'; const log = $('chatlog'); log.appendChild(d); while (log.children.length > 300) log.firstChild.remove(); log.scrollTop = log.scrollHeight; },
-  isTyping() { const a = document.activeElement; return !$('modal').classList.contains('hidden') || (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)); },
+  modalOpen() { return modalOpenFlag; },
+  isTyping() { const a = document.activeElement; return modalOpenFlag || !$('outfitWin').classList.contains('hidden') || (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName) && a.type !== 'checkbox' && a.type !== 'range'); },
   focusChat() { $('chatin').focus(); },
-  blurChat() { $('chatin').blur(); },
-  onSnapshot() { renderPlayers(); renderGames(); },
-  onPlayers() { renderPlayers(); renderGames(); },
+  blurChat() { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); },
+  setting(k, d) { return settings[k] === undefined ? d : settings[k]; },
+  isAdmin() { return amAdmin(); },
+  onSnapshot() { renderPlayers(); renderGames(); if (minimap) minimap.ready = false; },
+  onPlayers() { renderPlayers(); renderGames(); $('btnCreative').classList.toggle('hidden', !amAdmin()); },
+  onInventory(inv) { renderInventory(inv); },
+  onGameState(op) { for (const g of allGamesList) if (g.id === op.g && g.ui) g.ui.update(op, uiApi()); },
+  dropTarget(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY); if (!el) return null;
+    const s = el.closest('[data-slot]'); if (s) return { k: 'slot', s: s.dataset.slot };
+    const c = el.closest('[data-cont]'); if (c) return { k: 'cont', i: c.dataset.cont === '' ? undefined : parseInt(c.dataset.cont) };
+    if (el.closest('#cont')) return { k: 'cont' };
+    if (el.closest('#creativeWin')) return { k: 'trash' };
+    if (el.closest('#side') || el.closest('.floatwin') || el.closest('#console')) return { k: 'none' };
+    return null;
+  },
 };
-function renderPlayers() { const el = $('players'); el.innerHTML = ''; for (const c of client.world.creatures.values()) { const d = document.createElement('div'); d.textContent = (c.id === client.me ? '➤ ' : '') + c.name + (c.admin ? ' ★' : ''); d.style.color = c.id === client.me ? '#7CFC00' : '#ddd'; el.appendChild(d); } }
-function amAdmin() { const c = client.my; return c && c.admin; }
+let allGamesList = [];
+function uiApi() { return { client, things, names, $, send: m => client.send(m), win: { show: (title) => { $('gwTitle').textContent = title; $('gameWin').classList.remove('hidden'); }, hide: () => $('gameWin').classList.add('hidden'), body: $('gwBody') }, confirm: ui.confirm }; }
+function amAdmin() { const c = client && client.my; return !!(c && c.admin); }
+function renderPlayers() { const el = $('players'); el.innerHTML = ''; for (const c of client.world.creatures.values()) { const d = document.createElement('div'); d.textContent = c.name + (c.admin ? ' ★' : ''); d.style.color = c.id === client.me ? '#7CFC00' : '#ddd'; el.appendChild(d); } }
 function renderGames() {
   const el = $('games'); el.innerHTML = '';
   for (const g of gamesMeta) {
     const r = document.createElement('div'); r.className = 'game-row';
-    const s = document.createElement('span'); s.textContent = g.name; r.appendChild(s);
-    const b = document.createElement('button'); b.textContent = 'Hin'; b.onclick = () => client.send({ r: 'say', text: '/goto ' + g.id }); r.appendChild(b);
+    const s = document.createElement('span'); s.textContent = g.name; s.title = g.name; r.appendChild(s);
+    const b = document.createElement('button'); b.textContent = 'Go'; b.onclick = () => client.send({ r: 'say', text: '/goto ' + g.id }); r.appendChild(b);
     if (amAdmin() && g.reset) { const b2 = document.createElement('button'); b2.textContent = 'Reset'; b2.onclick = () => ui.confirm('Reset ' + g.name + '?').then(ok => ok && client.send({ r: 'say', text: '/reset ' + g.id })); r.appendChild(b2); }
     el.appendChild(r);
   }
-  if (amAdmin()) { const b = document.createElement('button'); b.textContent = 'Alles zurücksetzen'; b.style.marginTop = '4px'; b.onclick = () => ui.confirm('Reset ALL games?').then(ok => ok && client.send({ r: 'say', text: '/reset alle' })); el.appendChild(b); }
-  const st = client.world.settings; $('ludoAuto').checked = !!st.ludoAuto; $('ludoSkin').value = st.ludoSkin || 'ot';
+  if (amAdmin()) { const b = document.createElement('button'); b.textContent = 'Reset all games'; b.style.marginTop = '4px'; b.onclick = () => ui.confirm('Reset ALL games?').then(ok => ok && client.send({ r: 'say', text: '/reset all' })); el.appendChild(b); }
+  const st = client.world.settings;
+  const lr = document.createElement('div'); lr.style.marginTop = '6px';
+  lr.innerHTML = `<label class="hint"><input type="checkbox" id="ludoAuto" ${st.ludoAuto ? 'checked' : ''}> Ludo: auto-move</label><label class="hint">Ludo figures <select id="ludoSkin">${SKINS.map(s => `<option value="${s.id}" ${st.ludoSkin === s.id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>`;
+  el.appendChild(lr);
+  $('ludoAuto').onchange = e => { client.send({ r: 'say', text: '/ludo auto ' + (e.target.checked ? 'on' : 'off') }); e.target.blur(); };
+  $('ludoSkin').onchange = e => { client.send({ r: 'say', text: '/ludo skin ' + e.target.value }); e.target.blur(); };
 }
+function itemCanvas(it) { const cv = document.createElement('canvas'); cv.width = cv.height = 32; cv.getContext('2d').drawImage(things.itemIcon(it.id, it.n), 0, 0); return cv; }
+function fillCell(el, it, from) {
+  el.innerHTML = ''; if (!it) return;
+  el.appendChild(itemCanvas(it)); if (it.n > 1) { const s = document.createElement('span'); s.className = 'cnt'; s.textContent = it.n; el.appendChild(s); }
+  el.title = (names[it.id] || 'item') + (it.n > 1 ? ' (' + it.n + ')' : '');
+  el.onmousedown = e => { if (e.button === 0) { e.preventDefault(); client.startDrag({ kind: 'inv', item: it, from }, e); } };
+}
+function renderInventory(inv) {
+  if (!inv) return;
+  for (const s of SLOTS) { const el = document.querySelector(`.slot[data-slot=${s}]`); fillCell(el, inv.slots[s], { k: 'slot', s }); if (!inv.slots[s]) el.onmousedown = null; }
+  const bp = inv.slots.back; const c = $('cont'); c.innerHTML = '';
+  if (!bp || !bp.items) { $('contTitle').textContent = 'No container'; return; }
+  $('contTitle').textContent = (names[bp.id] || 'Backpack').replace(/^(a|an) /, '') + ' (' + bp.items.length + '/' + Math.min(40, extra.containers[bp.id] || 20) + ')';
+  const cap = Math.min(40, extra.containers[bp.id] || 20);
+  for (let i = 0; i < cap; i++) { const el = document.createElement('div'); el.className = 'ccell'; el.dataset.cont = i < bp.items.length ? String(i) : ''; fillCell(el, bp.items[i], { k: 'cont', i }); c.appendChild(el); }
+}
+// ---- Creative ----
+let crList = [], crShown = 0;
+function setupCreative() {
+  const cats = { all: 'All items' }; for (const k of Object.keys(extra.cats)) cats[k] = k[0].toUpperCase() + k.slice(1);
+  $('crCat').innerHTML = Object.entries(cats).map(([k, v]) => `<option value="${k}">${v}</option>`).join('') + '<option value="custom">Arcade pieces</option>';
+  $('crCat').onchange = $('crSearch').oninput = filterCreative;
+  $('crClose').onclick = () => $('creativeWin').classList.add('hidden');
+  $('btnCreative').onclick = () => { $('creativeWin').classList.toggle('hidden'); if (!crList.length) filterCreative(); };
+  $('crMore').onclick = () => showCreative(crShown + 200);
+  $('crGrid').addEventListener('scroll', e => { const g = e.target; if (g.scrollTop + g.clientHeight > g.scrollHeight - 50 && crShown < crList.length) showCreative(crShown + 200); });
+}
+function filterCreative() {
+  const q = $('crSearch').value.trim().toLowerCase(); const cat = $('crCat').value;
+  let base = cat === 'all' ? Object.values(extra.cats).flat() : cat === 'custom' ? [...things.custom.keys()] : (extra.cats[cat] || []);
+  if (q) { const num = /^\d+$/.test(q) ? parseInt(q) : null; base = base.filter(id => (num !== null && (String(extra.c2s[id]) === q || id === num)) || (names[id] || '').toLowerCase().includes(q)); }
+  crList = base.sort((a, b) => a - b); crShown = 0; $('crGrid').innerHTML = ''; showCreative(200);
+}
+function showCreative(n) {
+  const g = $('crGrid');
+  for (; crShown < Math.min(n, crList.length); crShown++) {
+    const id = crList[crShown]; const d = document.createElement('div'); d.className = 'crcell'; d.title = (names[id] || '?') + ' [' + (extra.c2s[id] || id) + ']';
+    d.appendChild(itemCanvas({ id, n: things.attr(id).stackable ? 1 : undefined }));
+    d.onmousedown = e => { if (e.button !== 0) return; e.preventDefault(); client.startDrag({ kind: 'new', item: { id }, from: { k: 'new', id }, onClick: () => client.send({ r: 'move', from: { k: 'new', id }, to: { k: 'cont' }, count: things.attr(id).stackable ? 100 : 1 }) }, e); };
+    g.appendChild(d);
+  }
+  $('crMore').classList.toggle('hidden', crShown >= crList.length);
+}
+
+// ================= Persistence (rooms) =================
+function savePath(code) {
+  if (!window.require) return null;
+  const path = window.require('path'), os = window.require('os'), fs = window.require('fs');
+  const dir = path.join(process.env.APPDATA || os.homedir(), 'TibiaHalle', 'rooms'); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { }
+  return path.join(dir, code.replace(/[^A-Z0-9]/gi, '') + '.json');
+}
+function readSave(code) {
+  try { const p = savePath(code); if (p) { const fs = window.require('fs'); if (!fs.existsSync(p)) return null; return JSON.parse(fs.readFileSync(p, 'utf8')); } const s = localStorage.getItem('th_room_' + code); return s ? JSON.parse(s) : null; } catch (e) { console.error(e); return null; }
+}
+function writeSave(code, data) {
+  try { const p = savePath(code); const s = JSON.stringify(data); if (p) { const fs = window.require('fs'); fs.writeFileSync(p + '.tmp', s); fs.renameSync(p + '.tmp', p); } else localStorage.setItem('th_room_' + code, s); } catch (e) { console.error('save failed', e); }
+}
+function refreshSaveInfo() {
+  const code = $('hostCode').value.toUpperCase().trim(); const s = code && readSave(code);
+  $('contWrap').classList.toggle('hidden', !s);
+  if (s) $('saveInfo').textContent = '(saved ' + new Date(s.saved).toLocaleString() + (s.mapVersion !== window.MAP_VERSION ? ', OLD MAP – cannot continue' : '') + ')';
+}
+
+// ================= Start =================
+function setupStart() {
+  $('sName').value = store.get('name', ''); $('joinCode').value = store.get('lastJoin', '');
+  $('hostCode').value = store.get('roomCode', null) || makeRoomCode();
+  $('hostCode').oninput = refreshSaveInfo; $('btnNewCode').onclick = () => { $('hostCode').value = makeRoomCode(); refreshSaveInfo(); };
+  refreshSaveInfo(); updateStartPreview();
+  $('btnStartOutfit').onclick = () => openOutfitWindow(null);
+  $('btnHost').onclick = () => startHost().catch(err);
+  $('btnJoin').onclick = () => startJoin().catch(err);
+}
+function playerName() { const n = $('sName').value.trim() || 'Player'; store.set('name', n); return n; }
 function enterGame(sendFn) {
   $('start').classList.add('hidden'); $('game').classList.remove('hidden');
   const world = new World(things);
-  client = new Client({ canvas: $('view'), things, names, world, send: sendFn, ui });
-  gamesMeta = [ludo, ...boards, football].map(g => ({ id: g.id, name: g.name, reset: true }));
-  const sel = $('ludoSkin'); sel.innerHTML = SKINS.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
-  sel.onchange = () => { client.send({ r: 'say', text: '/ludo figuren ' + sel.value }); sel.blur(); };
-  $('ludoAuto').onchange = e => { client.send({ r: 'say', text: '/ludo auto ' + (e.target.checked ? 'an' : 'aus') }); e.target.blur(); };
+  client = new Client({ canvas: $('view'), things, names, world, send: sendFn, ui, font, extra }); window._client = client;
+  allGamesList = allGames(); gamesMeta = allGamesList.map(g => ({ id: g.id, name: g.name, reset: !g.noReset }));
+  minimap = new Minimap($('minimap'), client); setInterval(() => minimap.draw(), 100);
+  $('mmIn').onclick = () => minimap.setZoom(minimap.zoom * 2); $('mmOut').onclick = () => minimap.setZoom(minimap.zoom / 2);
   $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.value; if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.target.blur(); e.preventDefault(); } if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });
-  $('btnOutfit').onclick = openOutfitDlg;
-  ui.chat('Willkommen in der Spielehalle (v' + window.GAME_VERSION + ')! /hilfe zeigt die Befehle.', '#e8c86a');
-  if (params.get('note')) ui.chat(params.get('note'), '#999');
+  $('btnOutfit').onclick = () => openOutfitWindow(o => client.send({ r: 'outfit', outfit: o }));
+  $('gwClose').onclick = () => $('gameWin').classList.add('hidden');
+  setupCreative();
+  ui.chat('Welcome to the Tibia Arcade (v' + window.GAME_VERSION + ')! Type /help for commands.', '#e8c86a');
+  if (params.get('note')) ui.chat(params.get('note'), '#888');
+  for (const g of allGamesList) if (g.ui && g.ui.init) g.ui.init(uiApi());
   return client;
 }
-function openOutfitDlg() {
-  const box = document.querySelector('.outfitbox'); $('outfitDlgBody').appendChild(box); $('outfitDlg').classList.remove('hidden');
-  const back = () => { document.querySelector('.startpanel .col').appendChild(box); $('outfitDlg').classList.add('hidden'); };
-  $('ofOk').onclick = () => { client.send({ r: 'outfit', outfit: currentOutfit() }); back(); };
-  $('ofCancel').onclick = back;
-}
-function playerName() { const n = $('sName').value.trim() || 'Spieler'; store.set('name', n); return n; }
 
 async function startHost() {
-  $('btnHost').disabled = $('btnJoin').disabled = true; $('startErr').textContent = 'Starte Raum…';
+  $('btnHost').disabled = $('btnJoin').disabled = true; $('startErr').textContent = 'Starting room…';
+  const code = ($('hostCode').value || makeRoomCode()).toUpperCase().trim().replace(/[^A-Z0-9]/g, '') || makeRoomCode(); store.set('roomCode', code);
   const hw = new World(things); hw.loadMap(map);
-  const games = [ludo, ...boards, football]; games._ids = ids;
-  host = new Host(hw, games, SPAWN); window._host = host;
-  const code = params.get('code') || store.get('roomCode', null) || makeRoomCode(); store.set('roomCode', code);
+  const games = allGames(); games._ids = ids;
+  host = new Host(hw, games, layout.spawn, layout, extra); window._host = host;
+  if ($('optContinue').checked && !$('contWrap').classList.contains('hidden')) { const s = readSave(code); if (s && !host.restore(s)) ui.chat('Saved room is for an older map – starting fresh.', '#ff8080'); }
   const info = [];
-  if (params.get('net') === 'bc') { await hostBC(code, c => host.attach(c)); info.push('Testmodus (BC): ' + code); }
+  if (params.get('net') === 'bc') { await hostBC(code, c => host.attach(c)); info.push('Test mode (BC): ' + code); }
   else {
-    try { await hostPeer(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')); info.push('<div>Raumcode:</div><div class="code">' + code + '</div><div class="hint">Freund gibt den Code bei „Beitreten“ ein.</div>'); }
-    catch (e) { info.push('<div class="err">Raumcode nicht verfügbar (' + (e.type || e.message) + '). Internet/Firewall prüfen.</div>'); }
+    try { await hostPeer(code, c => host.attach(c), s => ui.chat(s, '#9f9dfd')); info.push('<div>Room code:</div><div class="code">' + code + '</div><div class="hint">Your friends enter this code under "Join".</div>'); }
+    catch (e) { info.push('<div class="err">Room code not available (' + (e.type || e.message) + '). Check internet/firewall' + (e.type === 'unavailable-id' ? ' – this code is already in use, choose another one' : '') + '.</div>'); }
     if ($('optWS').checked) {
       const port = parseInt($('optPort').value) || 7272;
-      try { await hostWS(port, c => host.attach(c)); info.push('<div style="margin-top:6px">Per IP (Port ' + port + '):</div>' + localIPs().map(i => '<div>' + i + '</div>').join('') + '<div class="hint">Übers Internet nur mit Portfreigabe ' + port + ' (TCP) im Router oder per VPN (z.B. Radmin VPN).</div>'); }
-      catch (e) { info.push('<div class="err">IP-Server Port ' + port + ' nicht möglich: ' + e.message + '</div>'); }
+      try { await hostWS(port, c => host.attach(c)); info.push('<div style="margin-top:6px">Via IP (port ' + port + '):</div>' + localIPs().map(i => '<div>' + i + '</div>').join('') + '<div class="hint">Over the internet only with port forwarding (TCP ' + port + ') or a VPN like Radmin VPN.</div>'); }
+      catch (e) { info.push('<div class="err">IP server on port ' + port + ' failed: ' + e.message + '</div>'); }
     }
   }
-  const cl = enterGame(m => host.handleLocal(m)); window._client = cl;
-  $('connInfo').innerHTML = info.join('') || 'Nur lokal';
-  host.localJoin(playerName(), currentOutfit(), op => cl.onOp(structuredClone(op)));
+  const cl = enterGame(m => host.handleLocal(m));
+  $('connInfo').innerHTML = info.join('') || 'Local only';
+  host.localJoin(playerName(), outfit, op => cl.onOp(structuredClone(op)));
+  // autosave
+  window._saveRoom = () => writeSave(code, host.serialize());
+  setInterval(() => window._saveRoom(), 20000);
+  window.addEventListener('beforeunload', () => window._saveRoom());
 }
 
 async function startJoin() {
-  const target = $('joinCode').value.trim(); if (!target) throw new Error('Bitte Raumcode oder IP eingeben.');
+  const target = $('joinCode').value.trim(); if (!target) throw new Error('Please enter a room code or an IP.');
   store.set('lastJoin', target);
-  $('btnHost').disabled = $('btnJoin').disabled = true; $('startErr').textContent = 'Verbinde…';
+  $('btnHost').disabled = $('btnJoin').disabled = true; $('startErr').textContent = 'Connecting…';
   const isIP = /^[\d.]+(:\d+)?$/.test(target) || target.includes('.') || target.includes(':') || target === 'localhost';
   conn = params.get('net') === 'bc' ? await joinBC(target) : isIP ? await joinWS(target) : await joinPeer(target);
-  const cl = enterGame(m => conn.send(m)); window._client = cl;
-  $('connInfo').innerHTML = 'Verbunden mit ' + (isIP ? target : 'Raum <b>' + target.toUpperCase() + '</b>');
+  const cl = enterGame(m => conn.send(m));
+  $('connInfo').innerHTML = 'Connected to ' + (isIP ? target : 'room <b>' + target.toUpperCase() + '</b>');
   conn.onmessage = msg => { if (msg.op) cl.onOp(msg.op); if (msg.ops) for (const op of msg.ops) cl.onOp(op); };
-  conn.onclose = () => { ui.chat('Verbindung zum Host getrennt.', '#ff4040'); cl.flash('Verbindung getrennt – Spiel neu starten.'); };
-  conn.send({ r: 'hello', v: window.GAME_VERSION, name: playerName(), outfit: currentOutfit() });
+  conn.onclose = () => { ui.chat('Connection to the host was lost. Restart the game to reconnect.', '#ff4040'); cl.flash('Connection lost.', '#ff4040'); };
+  conn.send({ r: 'hello', v: window.GAME_VERSION, name: playerName(), outfit });
 }
 
-boot().catch(e => { $('loading').textContent = 'Fehler beim Laden: ' + e.message; console.error(e); });
+boot().catch(e => { $('loading').textContent = 'Error while loading: ' + e.message; console.error(e); });
