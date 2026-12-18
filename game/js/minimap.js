@@ -40,7 +40,7 @@ export class Minimap {
     const fx = px / 32 - w.x0 + 0.5, fy = py / 32 - w.y0 + 0.5;
     ctx.drawImage(this.full, cw / 2 - fx * z, ch / 2 - fy * z, w.w * z, w.h * z);
     // other players (white dots)
-    for (const o of w.creatures.values()) { if (o.id === c.id) continue; const [ox, oy] = this.client.creaturePos(o, now); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(cw / 2 + (ox / 32 - px / 32) * z - 1), Math.round(ch / 2 + (oy / 32 - py / 32) * z - 1), Math.max(2, z), Math.max(2, z)); }
+    for (const o of w.creatures.values()) { if (o.id === c.id || (o.outfit && o.outfit.item)) continue; const [ox, oy] = this.client.creaturePos(o, now); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(cw / 2 + (ox / 32 - px / 32) * z - 1), Math.round(ch / 2 + (oy / 32 - py / 32) * z - 1), Math.max(2, z), Math.max(2, z)); }
     // cross in the middle (own position)
     ctx.fillStyle = '#ffffff'; ctx.fillRect(cw / 2 - 3, ch / 2, 7, 1); ctx.fillRect(cw / 2, ch / 2 - 3, 1, 7);
   }

@@ -13,6 +13,7 @@
 <div id="start" class="hidden">
   <div class="win startwin">
     <div class="wtitle">Tibia Arcade</div>
+    <div id="rejoinBox" class="hidden"><button id="btnRejoin" class="big"></button> <label class="hint"><input type="checkbox" id="optAutoRejoin"> always go back automatically</label> <span id="rejoinCount" class="hint"></span> <button id="btnRejoinCancel" class="hidden">Cancel</button></div>
     <div class="row">
       <div class="col">
         <label>Character name <input id="sName" maxlength="20" placeholder="Your name"></label>
@@ -22,7 +23,7 @@
         <div class="sect">Host a room</div>
         <label>Room code <input id="hostCode" maxlength="8" style="width:110px;text-transform:uppercase"> <button id="btnNewCode" title="New random code">↻</button></label>
         <label id="contWrap"><input type="checkbox" id="optContinue" checked> Continue saved room <span id="saveInfo" class="hint"></span></label>
-        <label><input type="checkbox" id="optWS" checked> Also reachable via IP (port <input id="optPort" value="7272" size="5">)</label>
+        <label><input type="checkbox" id="optWS"> Also reachable via IP (port <input id="optPort" value="7272" size="5">)</label>
         <button id="btnHost" class="big">Create room</button>
         <div class="sect">Join a room</div>
         <input id="joinCode" placeholder="Room code (e.g. K7QX2M) or IP (e.g. 192.168.0.5)">

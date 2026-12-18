@@ -23,7 +23,8 @@ function cardTable(def) {
       g.pileItem = put(host.world, t[0] + 1, t[1] + 1, def.emptyPile, { tag: { zone: def.id, pile: true }, fix: 1 });
       g.deckItem = put(host.world, t[0] + 2, t[1] + 1, def.deckItem, { tag: { zone: def.id, deck: true }, fix: 1 });
       lever(host, t[2] + 3, t[1], def.id, 'reset', 'Reset ' + def.name + ' (end the round)');
-      g.actions.reset = (host, c) => { g.st = null; g.setPile(host, null); g.broadcast(host, 'The table was reset' + (c ? ' by ' + c.name : '') + '.'); };
+      g.actions.reset = (host, c) => { g.st = null; g.setPile(host, null); if (def.onReset) def.onReset(host, g); g.broadcast(host, 'The table was reset' + (c ? ' by ' + c.name : '') + '.'); };
+      if (def.onSetup) def.onSetup(host, g);
     },
     setPile(host, card) { const id = card ? def.pileItem(card) : def.emptyPile; if (host.world.findItem(g.pileItem.u)) host.transform(g.pileItem.u, id); },
     onUse(host, c, it, x, y) {
@@ -42,13 +43,14 @@ function cardTable(def) {
       g.broadcast(host);
     },
     leave(host, pid, silent) {
-      g.seats = g.seats.filter(p => p !== pid); g.watchers.delete(pid);
-      host.gameState(pid, { g: def.id, close: true });
+      const wasSeated = g.seats.includes(pid); g.seats = g.seats.filter(p => p !== pid); g.watchers.delete(pid);
+      host.gameState(pid, { g: def.id, close: true }); if (!wasSeated) return;
       if (g.st && g.st.running && def.onPlayerLeft) def.onPlayerLeft(host, g, pid);
       if (!silent) host.msgAll(g.pname(host, pid) + ' left the ' + def.name + ' table.', 'green');
       g.broadcast(host);
     },
     onAction(host, c, m) {
+      if (m.a === 'view') { if (!g.seats.includes(c.id)) g.watchers.add(c.id); g.send(host, c.id); return; }
       if (m.a === 'join') return g.join(host, c);
       if (m.a === 'leave') return g.leave(host, c.id);
       if (m.a === 'start') {
@@ -74,7 +76,7 @@ function cardTable(def) {
       init(api) { },
       update(op, api) {
         const w = api.win; if (op.close) { w.hide(); return; }
-        w.show(op.title); const b = w.body; b.innerHTML = '';
+        w.show(op.title); const b = w.body; b.innerHTML = ''; window._gwGame = op.g; window._gwSeated = op.seated;
         const turnId = op.turn;
         const head = document.createElement('div'); head.className = 'cplayers';
         head.innerHTML = (op.players || []).map(p => `<span class="${p.id === turnId && op.running ? 'turn' : ''}${p.out ? ' out' : ''}">${p.id === turnId && op.running ? '▶ ' : ''}${esc(p.name)}${p.extra ? ' <i>' + esc(p.extra) + '</i>' : ''}</span>`).join('');
@@ -86,7 +88,7 @@ function cardTable(def) {
         b.appendChild(note);
         const btns = document.createElement('div'); btns.className = 'btnrow';
         const mk = (t, a, dis, extra) => { const x = document.createElement('button'); x.textContent = t; x.disabled = !!dis; x.onclick = () => api.send({ r: 'game', g: op.g, a, ...(extra || {}) }); btns.appendChild(x); };
-        if (!op.seated) mk('Sit down', 'join');
+        if (!op.seated) mk(op.running && !def.joinRunning ? 'Watch (join next round)' : 'Sit down', 'join');
         else {
           if (!op.running) mk('Start round', 'start');
           if (op.running && def.buttons) def.buttons(op, mk);
@@ -424,6 +426,7 @@ blackjack.onAction = function (host, c, m) {
 };
 // save/restore lives and chips
 schwimmen.saveState = () => ({ lives: schwimmen.lives || {} }); schwimmen.loadState = (host, s) => { schwimmen.lives = {}; };
-blackjack.saveState = () => ({ chips: blackjack.chips || {} }); blackjack.loadState = (host, s) => { blackjack.chips = s.chips || {}; };
+blackjack.keepOnMapChange = true; blackjack.saveState = () => ({ chips: blackjack.chips || {} }); blackjack.loadState = (host, s) => { blackjack.chips = s.chips || {}; };
 
+export { cardTable, frDeck, frCardEl, esc, shuffle, SUIT };
 export default [uno, maumau, schwimmen, blackjack];

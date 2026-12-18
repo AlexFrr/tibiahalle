@@ -12,6 +12,8 @@ export class Host {
     this.conns = new Map(); this.local = null; this.nextPid = 1; this.timers = new Set();
     this.invs = new Map(); // pid -> inventory
     this.savedInvs = {}; // name -> inventory (persistence)
+    this.savedPos = {}; // name -> [x, y]
+    this.hb = setInterval(() => { const now = Date.now(); for (const [pid, c] of [...this.conns]) if (c._seen && now - c._seen > 15000) { try { c.close(); } catch (e) { } if (!c._closed) { c._closed = true; c.onclose(); } } }, 4000);
     world.settings.stepMs = STEP_MS; world.settings.diagonalFactor = 1.5;
     for (const g of games) g.setup && g.setup(this);
     this.baseline = new Map(); for (const [k, t] of world.tiles) this.baseline.set(k, t.map(i => JSON.parse(JSON.stringify(i))));
@@ -28,8 +30,9 @@ export class Host {
   // ---- players ----
   freeSpot(x, y) { for (let r = 0; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (this.world.walkable(x + dx, y + dy)) return [x + dx, y + dy]; return [x, y]; }
   addPlayer(name, outfit, admin) {
-    const pid = this.nextPid++; const [x, y] = this.freeSpot(this.spawn[0], this.spawn[1]);
+    const pid = this.nextPid++;
     let n = String(name || 'Player').replace(/[^\w äöüÄÖÜß'.-]/g, '').slice(0, 20).trim() || 'Player';
+    const sp = this.savedPos[n] || this.spawn; const [x, y] = this.freeSpot(sp[0], sp[1]);
     const used = new Set([...this.world.creatures.values()].map(c => c.name)); const base = n; let i = 2; while (used.has(n)) n = base + ' ' + (i++);
     const inv = this.savedInvs[n] || this.newInv(); this.invs.set(pid, inv);
     return { id: pid, name: n, x, y, dir: 2, outfit: this.cleanOutfit(outfit), admin: !!admin };
@@ -51,6 +54,9 @@ export class Host {
   attach(conn) {
     let pid = null; let lastMsgs = [];
     conn.onmessage = m => {
+      conn._seen = Date.now();
+      if (m && m.r === 'ping') return;
+      if (m && m.r === 'bye') { if (!conn._closed) { conn._closed = true; conn.onclose(); } return; }
       if (pid === null) {
         if (!m || m.r !== 'hello') return;
         if (m.v !== window.GAME_VERSION) { conn.send({ op: { t: 'kick', text: 'Version mismatch: host has v' + window.GAME_VERSION + ', you have v' + m.v + '. Both please restart the game (auto-update).' } }); return; }
@@ -64,7 +70,7 @@ export class Host {
     };
     conn.onclose = () => {
       if (pid === null) return; const c = this.world.creatures.get(pid); this.conns.delete(pid);
-      if (c) this.savedInvs[c.name] = this.invs.get(pid);
+      if (c) { this.savedInvs[c.name] = this.invs.get(pid); this.savedPos[c.name] = [c.x, c.y]; }
       this.invs.delete(pid); this.emit({ t: 'leave', id: pid }); if (c) this.msgAll(c.name + ' has left.', 'green');
       for (const g of this.games) { try { g.onLeave && g.onLeave(this, pid); } catch (e) { console.error(e); } }
     };
@@ -82,6 +88,18 @@ export class Host {
   moveItem(uid, x, y) { const f = this.world.findItem(uid); if (!f) return false; this.emit({ t: 'mv', u: uid, fx: f.x, fy: f.y, x, y }); return true; }
   removeItem(uid) { const f = this.world.findItem(uid); if (f) this.emit({ t: 'rm', x: f.x, y: f.y, u: uid }); }
   transform(uid, id, tag) { const f = this.world.findItem(uid); if (f) this.emit({ t: 'tf', x: f.x, y: f.y, u: uid, id, tag }); }
+  giveItem(pid, id, n = 1) {
+    const inv = this.invs.get(pid); const c = this.world.creatures.get(pid); if (!c) return false; const bp = inv && inv.slots.back; const st = this.world.attr(id).stackable;
+    if (bp && bp.items) {
+      const same = st && bp.items.find(i => i.id === id && (i.n || 1) + n <= 100);
+      if (same) { same.n = (same.n || 1) + n; this.sendInv(pid); return true; }
+      if (bp.items.length < this.contCap(bp)) { const it = { u: this.newUid(), id }; if (n > 1) it.n = n; bp.items.unshift(it); this.sendInv(pid); return true; }
+    }
+    this.addItem(c.x, c.y, id, n > 1 ? { n } : {}); this.msg(pid, 'Your backpack is full – it was put at your feet.'); return true;
+  }
+  setFlag(pid, k, v) { this.emit({ t: 'cflag', id: pid, k, v }); }
+  stepCreature(pid, x, y, dir, dur) { const c = this.world.creatures.get(pid); if (!c) return; this.emit({ t: 'step', id: pid, x, y, dir, dur }); for (const g of this.games) g.onStep && g.onStep(this, c, x, y); }
+  setOutfit(pid, outfit) { this.emit({ t: 'outfit', id: pid, outfit }); }
   teleport(pid, x, y) { const c = this.world.creatures.get(pid); if (!c) return; [x, y] = this.freeSpot(x, y); this.effect(c.x, c.y, 3); this.emit({ t: 'pos', id: pid, x, y }); this.effect(x, y, 11); }
   resetZone(zone, rect) {
     const ops = [];
@@ -189,22 +207,27 @@ export class Host {
     switch (m.r) {
       case 'step': {
         const d = m.dir | 0; if (d < 0 || d > 7) return;
+        if (c.auto) { if (d < 4) for (const g of this.games) if (g.onSteer && g.onSteer(this, c, d)) break; return; }
+        if (c.frozen) { this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, seq: m.seq }, pid); return; }
         const now = performance.now();
         if (now < (c.nextMove || 0) - 90) { this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, seq: m.seq }, pid); return; }
         const nx = c.x + DXY[d][0], ny = c.y + DXY[d][1];
         for (const g of this.games) if (g.onBump && g.onBump(this, c, nx, ny, d)) break;
-        if (!this.world.walkable(nx, ny, pid)) { this.emit({ t: 'turn', id: pid, dir: lookDir(d) }); this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, dir: lookDir(d), seq: m.seq }, pid); return; }
-        const base = this.world.settings.stepMs || STEP_MS; const dur = d < 4 ? base : Math.round(base * (this.world.settings.diagonalFactor || 1.5));
+        let veto = false; for (const g of this.games) if (g.canStep && g.canStep(this, c, nx, ny) === false) { veto = true; break; }
+        if (veto || !this.world.walkable(nx, ny, pid)) { this.emit({ t: 'turn', id: pid, dir: lookDir(d) }); this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, dir: lookDir(d), seq: m.seq }, pid); return; }
+        const base = (this.world.settings.stepMs || STEP_MS) * (c.spd || 1); const dur = Math.round(d < 4 ? base : base * (this.world.settings.diagonalFactor || 1.5));
         c.nextMove = Math.max(now, c.nextMove || 0) + dur;
         this.emit({ t: 'step', id: pid, x: nx, y: ny, dir: lookDir(d), dur, seq: m.seq });
         for (const g of this.games) g.onStep && g.onStep(this, c, nx, ny);
         break;
       }
+      case 'steer': { const d = m.dir | 0; if (c.auto && d >= 0 && d < 4) for (const g of this.games) if (g.onSteer && g.onSteer(this, c, d)) break; break; }
       case 'turn': if (m.dir >= 0 && m.dir < 4) this.emit({ t: 'turn', id: pid, dir: m.dir | 0 }); break;
       case 'mv': this.handleMove(pid, c, { from: { k: 'map', x: m.fx, y: m.fy, u: m.u }, to: { k: 'map', x: m.x, y: m.y }, count: m.count || (m.all ? 999 : 1) }); break;
       case 'move': this.handleMove(pid, c, m); break;
       case 'push': {
         const t = this.world.creatures.get(m.id); if (!t || t.id === pid) return;
+        if (t.auto || t.frozen || c.frozen || c.auto) { this.msg(pid, 'You cannot push this now.'); return; }
         const dx = m.x - t.x, dy = m.y - t.y; if (Math.max(Math.abs(dx), Math.abs(dy)) !== 1) { this.msg(pid, 'You can only push one field.'); return; }
         if (Math.max(Math.abs(c.x - t.x), Math.abs(c.y - t.y)) > (this.world.settings.tibiaRange ? 1 : RANGE)) { this.msg(pid, 'You have to be next to the player.'); return; }
         if (!this.world.walkable(m.x, m.y, t.id)) { this.msg(pid, 'There is not enough room.'); return; }
@@ -215,8 +238,10 @@ export class Host {
         break;
       }
       case 'use': {
+        if (m.cid !== undefined) { const o = this.world.creatures.get(m.cid); if (!o) return; if (Math.max(Math.abs(c.x - o.x), Math.abs(c.y - o.y)) > RANGE) { this.msg(pid, 'This is too far away.'); return; } for (const g of this.games) if (g.onUseCreature && g.onUseCreature(this, c, o)) return; if (m.u === undefined) { this.msg(pid, 'You cannot use this object.'); return; } }
         const t = this.world.tile(m.x, m.y); if (!t) return; const it = t.find(e => e.u === m.u); if (!it) return;
-        if (Math.max(Math.abs(c.x - m.x), Math.abs(c.y - m.y)) > RANGE) { this.msg(pid, 'This is too far away.'); return; }
+        const remote = it.tag && it.tag.zone && this.games.some(g => g.remoteUse && g.id === it.tag.zone);
+        if (!remote && Math.max(Math.abs(c.x - m.x), Math.abs(c.y - m.y)) > RANGE) { this.msg(pid, 'This is too far away.'); return; }
         for (const g of this.games) if (g.onUse && g.onUse(this, c, it, m.x, m.y, m)) return;
         if (it.tag && it.tag.lever) { this.useLever(c, it); return; }
         const other = this.extra.doors && this.extra.doors[it.id];
@@ -235,7 +260,7 @@ export class Host {
         this.emit({ t: 'say', id: pid, x: c.x, y: c.y, name: c.name, text, color: COLORS.yellow });
         break;
       }
-      case 'outfit': { const name = undefined; this.emit({ t: 'outfit', id: pid, outfit: this.cleanOutfit(m.outfit), name }); this.effect(c.x, c.y, 13); break; }
+      case 'outfit': { for (const g of this.games) if (g.onOutfit && g.onOutfit(this, c)) return; const name = undefined; this.emit({ t: 'outfit', id: pid, outfit: this.cleanOutfit(m.outfit), name }); this.effect(c.x, c.y, 13); break; }
       case 'act': { for (const g of this.games) if (g.onAct && g.onAct(this, c)) return; break; }
       case 'game': for (const g of this.games) if (g.id === m.g && g.onAction) { g.onAction(this, c, m); break; } break;
     }
@@ -264,7 +289,7 @@ export class Host {
       case 'games': case 'spiele': this.msg(c.id, 'Games: ' + this.games.filter(g => g.area || g.spawn).map(g => g.name + ' (' + g.id + ')').join(', '), 'blue'); return;
       case 'pos': this.msg(c.id, `Your position: ${c.x}, ${c.y}, 7`, 'blue'); return;
       case 'roll': case 'wuerfel': case 'dice': { const n = 1 + Math.floor(Math.random() * 6); this.sayAt(c.x, c.y, c.name + ' rolled a ' + n + '.'); this.effect(c.x, c.y, 27); return; }
-      case 'goto': { const g = this.gameByName(parts.join(' ')); if (!g || !g.spawn) { this.msg(c.id, 'Unknown game. /games lists all.', 'red'); return; } this.teleport(c.id, g.spawn[0], g.spawn[1]); return; }
+      case 'goto': { const g = this.gameByName(parts.join(' ')); if (!g || !g.spawn) { this.msg(c.id, 'Unknown game. /games lists all.', 'red'); return; } this.teleport(c.id, g.spawn[0], g.spawn[1]); if (g.help) this.msg(c.id, g.help, 'blue'); return; }
       case 'tp': { const t = this.findPlayer(parts.join(' ')); if (!t) { this.msg(c.id, 'Player not found.', 'red'); return; } this.teleport(c.id, t.x, t.y); return; }
       case 'bring': { if (needAdmin()) return; const t = this.findPlayer(parts.join(' ')); if (!t) { this.msg(c.id, 'Player not found.', 'red'); return; } this.teleport(t.id, c.x, c.y); return; }
       case 'admin': {
@@ -303,11 +328,16 @@ export class Host {
   serialize() {
     const invs = { ...this.savedInvs }; for (const [pid, inv] of this.invs) { const c = this.world.creatures.get(pid); if (c) invs[c.name] = inv; }
     const tiles = []; for (const [k, v] of this.world.tiles) tiles.push([k, v]);
-    return { v: 1, mapVersion: window.MAP_VERSION, saved: Date.now(), tiles, nextUid: this.world.nextUid, settings: this.world.settings, invs, games: Object.fromEntries(this.games.filter(g => g.saveState).map(g => [g.id, g.saveState(this)])) };
+    const pos = { ...this.savedPos }; for (const c of this.world.creatures.values()) pos[c.name] = [c.x, c.y];
+    return { v: 1, mapVersion: window.MAP_VERSION, saved: Date.now(), tiles, nextUid: this.world.nextUid, settings: this.world.settings, invs, pos, games: Object.fromEntries(this.games.filter(g => g.saveState).map(g => [g.id, g.saveState(this)])) };
   }
   restore(s) {
-    if (!s || s.mapVersion !== window.MAP_VERSION) return false;
-    this.world.tiles = new Map(s.tiles); this.world.nextUid = Math.max(this.world.nextUid, s.nextUid || 0); Object.assign(this.world.settings, s.settings || {}); this.savedInvs = s.invs || {};
+    if (!s) return false;
+    let maxU = 0; for (const inv of Object.values(s.invs || {})) JSON.stringify(inv).replace(/"u":(\d+)/g, (_, u) => { maxU = Math.max(maxU, +u); });
+    this.savedInvs = s.invs || {}; this.world.nextUid = Math.max(this.world.nextUid, maxU + 1);
+    if (s.mapVersion !== window.MAP_VERSION) { for (const g of this.games) if (g.loadState && g.keepOnMapChange && s.games && s.games[g.id]) { try { g.loadState(this, s.games[g.id]); } catch (e) { } } return 'partial'; }
+    this.savedPos = s.pos || {};
+    this.world.tiles = new Map(s.tiles); this.world.nextUid = Math.max(this.world.nextUid, s.nextUid || 0); Object.assign(this.world.settings, s.settings || {});
     for (const g of this.games) if (g.loadState && s.games && s.games[g.id]) { try { g.loadState(this, s.games[g.id]); } catch (e) { console.error(e); } }
     return true;
   }

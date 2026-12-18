@@ -13,7 +13,7 @@ function clearZone(host, zone) { const ops = []; for (const { x, y, item } of ho
 // Tibia items as pictures (client ids are looked up via server ids at setup)
 const MEM_SIDS = [2160, 2472, 2400, 2421, 2128, 2646, 2195, 2498, 2523, 2475, 2127, 2470];
 export const memory = {
-  id: 'memory', name: 'Memory', aliases: ['pairs'], actions: {}, help: '',
+  id: 'memory', name: 'Memory', aliases: ['pairs'], actions: {}, help: 'Memory: flip two cards, find the pairs. Works from anywhere via the games list.', remoteUse: true, mapWindow: 'memory',
   setup(host) {
     const L = host.layout.memory; this.area = L.area; this.spawn = L.spawn;
     this.pics = MEM_SIDS.map(s => host.extra.s2c[s]).filter(Boolean);
@@ -112,7 +112,6 @@ export const dame = {
     this.actions.reset = (host, c) => { host.resetZone('dame', this.area); host.msgAll('Checkers has been reset.', 'green'); };
     const ti = host.games._ids;
     setupSkins(host, this, [{ id: 'discs', name: 'Discs', ids: { w: CUSTOM.dame_w, r: CUSTOM.dame_r, wk: CUSTOM.dame_wk, rk: CUSTOM.dame_rk } }, { id: 'chess', name: 'Chess pawns & kings', ids: { w: ti.w_pawn, r: ti.b_pawn, wk: ti.w_king, rk: ti.b_king } }]);
-    lever(host, this.area[2] + 2, this.area[1] + 1, 'dame', 'skin', 'Change Checkers figures');
   },
   onUse(host, c, it) {
     if (!it.tag || it.tag.zone !== 'dame') return false; const k = this.kindOf(it.id); if (!k) return false;
@@ -122,14 +121,13 @@ export const dame = {
 
 // ======================= GOMOKU =======================
 export const gomoku = {
-  id: 'gomoku', name: 'Five in a Row (Gomoku)', aliases: ['gomoku', 'five'], actions: {}, help: 'Five in a Row: take turns placing white/black stones, first to get 5 in a line (any direction) wins',
+  id: 'gomoku', name: 'Five in a Row (Gomoku)', aliases: ['gomoku', 'five'], actions: {}, help: 'How to play Five in a Row: 2 players, one takes the WHITE stones, the other the BLACK stones (piles below the board). Take turns dragging one stone onto the board. The first to get 5 of their own stones in an unbroken line – across, down or diagonal – wins. Like Tic-Tac-Toe, just on a big board and with 5.',
   setup(host) {
     const L = host.layout.gomoku; this.area = L.area; this.spawn = L.spawn;
     put(host.world, this.area[0] + 2, this.area[3] + 1, CUSTOM.mill_white, { n: 100, tag: { zone: 'gomoku' } });
     put(host.world, this.area[2] - 2, this.area[3] + 1, CUSTOM.mill_black, { n: 100, tag: { zone: 'gomoku' } });
     lever(host, this.area[2], this.area[3] + 1, 'gomoku', 'reset', 'Reset Five in a Row');
     setupSkins(host, this, STONE_SETS(S => host.extra.s2c[S]));
-    lever(host, this.area[2] - 1, this.area[3] + 1, 'gomoku', 'skin', 'Change Five in a Row figures');
     this.actions.reset = (host, c) => { host.resetZone('gomoku', this.area); host.msgAll('Five in a Row has been reset.', 'green'); };
   },
   stoneAt(host, x, y) { const t = host.world.tile(x, y); if (!t) return 0; for (const i of t) if (i.tag && i.tag.zone === 'gomoku' && this.kindOf(i.id)) return this.kindOf(i.id); return 0; },
@@ -158,8 +156,8 @@ export const bomber = {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const corner = (x - x0 <= 1 && y - y0 <= 1) || (x1 - x <= 1 && y - y0 <= 1) || (x - x0 <= 1 && y1 - y <= 1) || (x1 - x <= 1 && y1 - y <= 1) || (Math.abs(x - this.door[0]) <= 1 && y1 - y <= 1);
       if (corner || this.isPillar(host, x, y) || Math.random() < 0.35) continue;
-      if (direct) put(host.world, x, y, this.crate, { tag: { zone: 'bomber', crate: true }, fix: 1 });
-      else ops.push({ t: 'add', x, y, item: { u: host.newUid(), id: this.crate, tag: { zone: 'bomber', crate: true }, fix: 1 } });
+      if (direct) put(host.world, x, y, this.crate, { tag: { zone: 'bomber', crate: true }, fix: 1, block: 1 });
+      else ops.push({ t: 'add', x, y, item: { u: host.newUid(), id: this.crate, tag: { zone: 'bomber', crate: true }, fix: 1, block: 1 } });
     }
     if (ops.length) host.emitBatch(ops);
   },
@@ -176,7 +174,7 @@ export const bomber = {
     if (!inRect(this.area, c.x, c.y)) return false;
     const key = c.x + ',' + c.y; if (this.bombs.has(key)) return true;
     const mine = [...this.bombs.values()].filter(b => b.owner === c.id).length; if (mine >= 2) { host.msg(c.id, 'You can only have 2 bombs at once.'); return true; }
-    const it = host.addItem(c.x, c.y, CUSTOM.bomb, { tag: { zone: 'bomber', bomb: true }, fix: 1 });
+    const it = host.addItem(c.x, c.y, CUSTOM.bomb, { tag: { zone: 'bomber', bomb: true }, fix: 1, block: 1 });
     const b = { u: it.u, x: c.x, y: c.y, owner: c.id, timer: null }; this.bombs.set(key, b);
     b.timer = host.later(2200, () => this.explode(host, b));
     return true;

@@ -117,3 +117,42 @@ button.big { display: block; width: 100%; padding: 7px; margin: 6px 0; font-weig
 .cnote { margin: 6px 0; } .clog { margin-top: 6px; } .redtxt { color: #ff5a5a; }
 .swimtable { margin-bottom: 6px; } .reveal > div { margin: 4px 0; } .bjhand { padding: 2px 4px; } .turnhand { background: rgba(124,252,0,.08); outline: 1px solid #4a7a20; }
 .frcard.dim, .unocard.dim { filter: brightness(.55); }
+/* ---- v7: Kniffel ---- */
+.kdice { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; }
+.kdie { width: 40px; height: 40px; font-size: 40px; line-height: 40px; text-align: center; color: #f4efe2; background: #2a2620; border: 2px solid #5a4e3a; border-radius: 6px; user-select: none; }
+.kdie.can { cursor: pointer; } .kdie.can:hover { border-color: #e8c86a; }
+.kdie.held { border-color: #7CFC00; box-shadow: 0 0 8px #7CFC00; transform: translateY(-3px); }
+.ksheet { border-collapse: collapse; font-size: 11px; width: 100%; margin-top: 4px; }
+.ksheet th, .ksheet td { border: 1px solid #3a3a3a; padding: 2px 5px; text-align: center; color: #ddd; }
+.ksheet td:first-child { text-align: left; color: #c8c8c8; white-space: nowrap; }
+.ksheet th.turn { color: #7CFC00; }
+.ksheet td.kpot { color: #8a8a8a; cursor: pointer; font-style: italic; } .ksheet td.kpot:hover { background: #3a4a20; color: #fff; }
+.ksheet tr.ksep td { border-bottom: 2px solid #6a5a3a; } .ksheet tr.ksum td { background: #222; }
+/* ---- Battleship ---- */
+.bsw { display: flex; gap: 14px; flex-wrap: wrap; }
+.bsgrid { display: grid; grid-template-columns: repeat(11, 19px); gap: 1px; }
+.bslab { font-size: 10px; color: #aaa; text-align: center; line-height: 19px; }
+.bscell { width: 19px; height: 19px; background: #1c4a7a; border-radius: 2px; position: relative; }
+.bscell.ship { background: #8a8f96; } .bscell.can { cursor: crosshair; } .bscell.can:hover, .bscell.prev { outline: 2px solid #e8c86a; z-index: 1; }
+.bscell.miss::after { content: '•'; color: #cfe8ff; position: absolute; inset: 0; text-align: center; line-height: 19px; }
+.bscell.hit { background: #c0392b; } .bscell.hit::after { content: '✕'; color: #fff; position: absolute; inset: 0; text-align: center; line-height: 19px; font-size: 12px; }
+.bscell.sunk { background: #4a0f0f; } .bscell.sunk::after { content: '✕'; color: #ff8a8a; position: absolute; inset: 0; text-align: center; line-height: 19px; font-size: 12px; }
+/* ---- Poker ---- */
+.pkboard { text-align: center; margin-bottom: 6px; } .pkboard .chand { justify-content: center; }
+.frcard.slot { background: transparent !important; border: 2px dashed #555; box-shadow: none; }
+.pkseats { display: flex; flex-wrap: wrap; gap: 6px; }
+.pkseat { background: #1d1d1d; border: 1px solid #333; border-radius: 4px; padding: 3px 5px; min-width: 110px; }
+.pkseat.out { opacity: 0.5; } .pkbtn { background: #fff; color: #000; border-radius: 50%; padding: 0 4px; font-weight: bold; font-size: 10px; }
+.pkact { margin-top: 6px; } .pkin { width: 70px; background: #111; color: #fff; border: 1px solid #555; }
+/* ---- Quiz ---- */
+.qtext { font-size: 15px; color: #fff; margin: 4px 0 8px; font-weight: bold; max-width: 480px; }
+.qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.qans { text-align: left; padding: 8px; color: #fff; border: 2px solid rgba(0,0,0,.5); border-radius: 4px; font-size: 13px; cursor: pointer; min-height: 40px; }
+.qans b { margin-right: 6px; } .qans.mine { outline: 3px solid #fff; } .qans.right { box-shadow: 0 0 12px #7CFC00; border-color: #7CFC00; } .qans.wrongans { opacity: 0.35; }
+.qtimer { margin-top: 8px; color: #e8c86a; font-size: 13px; }
+#updBanner { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 999; background: #2a2418; border: 1px solid #e8c86a; color: #e8c86a; padding: 6px 10px; border-radius: 4px; font-size: 12px; box-shadow: 0 2px 10px #000; }
+.mapgrid { display: grid; gap: 3px; margin-bottom: 6px; }
+.mapcell { width: 40px; height: 40px; background: #1a1a1a; border: 1px solid #3a3a3a; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.mapcell:hover { border-color: #e8c86a; } .mapcell canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+.figrow { display: block; margin: 4px 0; }
+#rejoinBox { margin: 6px 0 10px; padding: 6px; background: #2a2418; border: 1px solid #6a5a30; border-radius: 4px; }

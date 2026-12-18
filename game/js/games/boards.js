@@ -17,8 +17,6 @@ function board(def) {
     g.actions.reset = stdReset(g);
     if (def.skins) {
       setupSkins(host, g, def.skins(host, S => host.extra.s2c[S]));
-      const p = freeNear(host, lv[0], lv[1] + 1) || freeNear(host, lv[0] + 1, lv[1]);
-      if (p && g.skinSets.length > 1) lever(host, p[0], p[1], g.id, 'skin', 'Change ' + g.name + ' figures');
     }
   };
   return g;
@@ -29,7 +27,7 @@ function chessSet(id, name, fn) { const ids = {}; CK.forEach((k, t) => { ids['w'
 export const chess = board({ id: 'schach', name: 'Chess', aliases: ['chess'], srcArea: [33094, 32841, 33101, 32848], srcSpawn: [33098, 32850], srcLever: [33102, 32849],
   skins: (host, S) => {
     const ti = host.games._ids; const tib = [[ti.w_pawn, ti.w_rook, ti.w_knight, ti.w_bishop, ti.w_queen, ti.w_king], [ti.b_pawn, ti.b_rook, ti.b_knight, ti.b_bishop, ti.b_queen, ti.b_king]];
-    return [chessSet('tibia', 'Tibia tokens', (w, t) => tib[w ? 0 : 1][t]), chessSet('wood', 'Wooden pieces', (w, t) => chessId('wood', w, t)), chessSet('marble', 'Marble pieces', (w, t) => chessId('marble', w, t)), chessSet('gold', 'Gold & silver', (w, t) => chessId('gold', w, t))];
+    return [chessSet('marble', 'Marble pieces', (w, t) => chessId('marble', w, t)), chessSet('tibia', 'Tibia tokens', (w, t) => tib[w ? 0 : 1][t]), chessSet('wood', 'Wooden pieces', (w, t) => chessId('wood', w, t)), chessSet('gold', 'Gold & silver', (w, t) => chessId('gold', w, t))];
   } });
 
 export const muehle = board({
@@ -74,5 +72,29 @@ c4.onMove = function (host, c, it, m) {
   if (y < this.area[1]) { host.msg(c.id, 'This column is full.'); return false; }
   m.y = y; return true;
 };
+
+// ---- win detection (Tic-Tac-Toe, Connect Four) ----
+function pieceAt(g, host, x, y) { const t = host.world.tile(x, y); if (!t) return null; for (let i = t.length - 1; i >= 0; i--) { const k = g.kindOf(t[i].id); if (k) return k; } return null; }
+function findLine(g, host, r, n) {
+  for (let y = r[1]; y <= r[3]; y++) for (let x = r[0]; x <= r[2]; x++) {
+    const k = pieceAt(g, host, x, y); if (!k) continue;
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+      const cells = [[x, y]]; for (let i = 1; i < n; i++) { const a = x + dx * i, b = y + dy * i; if (a < r[0] || a > r[2] || b < r[1] || b > r[3] || pieceAt(g, host, a, b) !== k) break; cells.push([a, b]); }
+      if (cells.length === n) return { k, cells };
+    }
+  }
+  return null;
+}
+function announce(g, host, key, res, label, c) {
+  g.won = g.won || {}; if (g.won[key]) return; g.won[key] = true;
+  for (const [x, y] of res.cells) host.effect(x, y, 30);
+  const mid = res.cells[Math.floor(res.cells.length / 2)];
+  host.sayAt(mid[0], mid[1], label(res.k) + ' wins!', 'red');
+  host.msgAll(g.name + ': ' + label(res.k) + ' wins' + (c ? ' (' + c.name + ' placed the last piece)' : '') + '! Pull the lever to play again.', 'green');
+}
+ttt.boards = () => { const a = ttt.area; return [[a[0], a[1], a[0] + 2, a[3]], [a[2] - 2, a[1], a[2], a[3]]]; };
+ttt.afterMove = function (host, c) { if (!this.kindOf) return; this.boards().forEach((r, i) => { const res = findLine(this, host, r, 3); if (res) announce(this, host, 'b' + i, res, k => k === 'x' ? 'X' : 'O', c); else if (this.won) delete this.won['b' + i]; }); };
+c4.afterMove = function (host, c) { if (!this.kindOf) return; const res = findLine(this, host, this.area, 4); if (res) announce(this, host, 'main', res, k => k === 'r' ? 'Red' : 'Yellow', c); else if (this.won) delete this.won.main; };
+for (const g of [ttt, c4]) g.onReset = () => { g.won = {}; };
 
 export default [chess, muehle, reversi, ttt, c4];

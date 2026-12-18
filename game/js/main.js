@@ -28,8 +28,29 @@ async function boot() {
   font = new BitmapFont(await loadImage('assets/otc/verdana-11px-rounded_cp1252.png'), { glyph: 16, yOffset: -2, spacingX: -1, spaceWidth: 4 });
   $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
   setupOutfitWindow(); setupStart(); setupModals(); setupDraggable();
+  if (!params.get('auto')) setupRejoin();
   if (params.get('auto') === 'host') { $('sName').value = params.get('name') || 'Host'; if (params.get('code')) $('hostCode').value = params.get('code'); if (params.get('fresh')) $('optContinue').checked = false; startHost().catch(err); }
-  if (params.get('auto') === 'join') { $('sName').value = params.get('name') || 'Guest'; $('joinCode').value = params.get('code') || ''; startJoin().catch(err); }
+  if (params.get('auto') === 'join') {
+    $('sName').value = params.get('name') || 'Guest'; $('joinCode').value = params.get('code') || '';
+    if (params.get('retry')) { const t0 = Date.now(); const tryJoin = () => startJoin().catch(e => { if (Date.now() - t0 < 120000) { $('startErr').textContent = 'Waiting for the host to come back… (' + e.message + ')'; $('btnHost').disabled = $('btnJoin').disabled = false; setTimeout(tryJoin, 3000); } else err(e); }); tryJoin(); }
+    else startJoin().catch(err);
+  }
+}
+function setupRejoin() {
+  const last = store.get('lastSession'); if (!last || !last.code) return;
+  const box = $('rejoinBox'); box.classList.remove('hidden');
+  $('btnRejoin').textContent = '↻ Back to room ' + last.code + (last.role === 'host' ? ' (you host it)' : ' (join)');
+  const go = () => { clearInterval(window._rjT); $('rejoinCount').textContent = ''; $('btnRejoinCancel').classList.add('hidden');
+    if (last.role === 'host') { $('hostCode').value = last.code; $('optContinue').checked = true; refreshSaveInfo(); startHost().catch(err); }
+    else { $('joinCode').value = last.code; const t0 = Date.now(); const tryJoin = () => startJoin().catch(e => { if (Date.now() - t0 < 120000) { $('startErr').textContent = 'Waiting for the host… (' + e.message + ')'; $('btnHost').disabled = $('btnJoin').disabled = false; window._rjRetry = setTimeout(tryJoin, 3000); } else err(e); }); tryJoin(); } };
+  $('btnRejoin').onclick = go;
+  const auto = store.get('autoRejoin'); $('optAutoRejoin').checked = auto !== false;
+  $('optAutoRejoin').onchange = e => store.set('autoRejoin', e.target.checked);
+  if (auto !== false) {
+    let n = 3; $('rejoinCount').textContent = 'Going back in ' + n + ' s…'; $('btnRejoinCancel').classList.remove('hidden');
+    window._rjT = setInterval(() => { n--; if (n <= 0) go(); else $('rejoinCount').textContent = 'Going back in ' + n + ' s…'; }, 1000);
+    $('btnRejoinCancel').onclick = () => { clearInterval(window._rjT); clearTimeout(window._rjRetry); $('rejoinCount').textContent = ''; $('btnRejoinCancel').classList.add('hidden'); };
+  }
 }
 function err(e) { console.error(e); $('startErr').textContent = String(e.message || e); $('btnHost').disabled = $('btnJoin').disabled = false; }
 
@@ -146,29 +167,52 @@ function amAdmin() { const c = client && client.my; return !!(c && c.admin); }
 function renderPlayers() { const el = $('players'); el.innerHTML = ''; for (const c of client.world.creatures.values()) { const d = document.createElement('div'); d.textContent = c.name + (c.admin ? ' ★' : ''); d.style.color = c.id === client.me ? '#7CFC00' : '#ddd'; el.appendChild(d); } }
 function renderGames() {
   const el = $('games'); el.innerHTML = '';
-  for (const g of gamesMeta) {
+  for (const g of [...gamesMeta].sort((a, b) => a.name.localeCompare(b.name))) {
     const r = document.createElement('div'); r.className = 'game-row';
-    const s = document.createElement('span'); s.textContent = g.name; s.title = g.name; r.appendChild(s);
-    const b = document.createElement('button'); b.textContent = 'Go'; b.onclick = () => client.send({ r: 'say', text: '/goto ' + g.id }); r.appendChild(b);
+    const s = document.createElement('span'); s.textContent = g.name; s.title = g.help || g.name; r.appendChild(s);
+    if (g.window) { const b = document.createElement('button'); b.textContent = 'Open'; b.title = 'Open the ' + g.name + ' window (play from anywhere)'; b.onclick = () => openGameWindow(g); r.appendChild(b); }
+    const b = document.createElement('button'); b.textContent = 'Go'; b.title = 'Walk… well, teleport there'; b.onclick = () => client.send({ r: 'say', text: '/goto ' + g.id }); r.appendChild(b);
     if (amAdmin() && g.reset) { const b2 = document.createElement('button'); b2.textContent = 'Reset'; b2.onclick = () => ui.confirm('Reset ' + g.name + '?').then(ok => ok && client.send({ r: 'say', text: '/reset ' + g.id })); r.appendChild(b2); }
     el.appendChild(r);
   }
-  if (amAdmin()) { const b = document.createElement('button'); b.textContent = 'Reset all games'; b.style.marginTop = '4px'; b.onclick = () => ui.confirm('Reset ALL games?').then(ok => ok && client.send({ r: 'say', text: '/reset all' })); el.appendChild(b); }
+  if (amAdmin()) {
+    const row = document.createElement('div'); row.style.marginTop = '4px';
+    const b = document.createElement('button'); b.textContent = 'Reset all games'; b.onclick = () => ui.confirm('Reset ALL games?').then(ok => ok && client.send({ r: 'say', text: '/reset all' })); row.appendChild(b);
+    const f = document.createElement('button'); f.textContent = 'Figures…'; f.title = 'Change the figures of the board games'; f.onclick = openFiguresWindow; row.appendChild(f);
+    el.appendChild(row);
+  }
   const st = client.world.settings;
   const lr = document.createElement('div'); lr.style.marginTop = '6px';
   lr.innerHTML = `<label class="hint"><input type="checkbox" id="ludoAuto" ${st.ludoAuto ? 'checked' : ''}> Ludo: auto-move</label>`;
   el.appendChild(lr);
   $('ludoAuto').onchange = e => { client.send({ r: 'say', text: '/ludo auto ' + (e.target.checked ? 'on' : 'off') }); e.target.blur(); };
-  // figure sets
-  const fs = document.createElement('div'); fs.className = 'figsets';
-  for (const g of allGamesList) {
-    const sets = st['skins_' + g.id]; if (!sets || sets.length < 2) continue;
-    const row = document.createElement('label'); row.className = 'hint'; row.textContent = g.name + ' ';
-    const sel = document.createElement('select'); sel.innerHTML = sets.map(s => `<option value="${s.id}" ${st['skin_' + g.id] === s.id ? 'selected' : ''}>${s.name}</option>`).join('');
-    sel.onchange = () => { client.send({ r: 'say', text: '/skin ' + g.id + ' ' + sel.value }); sel.blur(); };
-    row.appendChild(sel); fs.appendChild(row);
+}
+function openGameWindow(g) {
+  if (g.window === 'table') { client.send({ r: 'game', g: g.id, a: 'view' }); return; }
+  if (g.window === 'map') openMapWindow(g);
+}
+let mapWin = null;
+function openMapWindow(g) {
+  mapWin = g; const L = layout[g.id]; if (!L || !L.area) return;
+  window._gwGame = null; $('gwTitle').textContent = g.name; $('gameWin').classList.remove('hidden'); drawMapWindow();
+}
+function drawMapWindow() {
+  if (!mapWin || $('gameWin').classList.contains('hidden') || $('gwTitle').textContent !== mapWin.name) { mapWin = null; return; }
+  const [x0, y0, x1, y1] = layout[mapWin.id].area; const b = $('gwBody'); b.innerHTML = '';
+  const grid = document.createElement('div'); grid.className = 'mapgrid'; grid.style.gridTemplateColumns = `repeat(${x1 - x0 + 1}, 40px)`;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const t = client.world.tile(x, y) || []; const it = [...t].reverse().find(i => i.tag && i.tag.zone === mapWin.id) || null;
+    const cell = document.createElement('div'); cell.className = 'mapcell'; if (it) { cell.appendChild(itemCanvas(it)); cell.onclick = () => client.send({ r: 'use', u: it.u, x, y }); }
+    grid.appendChild(cell);
   }
-  if (fs.children.length) { const h = document.createElement('div'); h.className = 'sect'; h.style.margin = '6px 0 2px'; h.textContent = 'Figures'; el.appendChild(h); el.appendChild(fs); }
+  b.appendChild(grid); const h = document.createElement('div'); h.className = 'hint'; h.textContent = mapWin.help || ''; b.appendChild(h);
+}
+function openFiguresWindow() {
+  const st = client.world.settings; const rows = [];
+  for (const g of allGamesList) { const sets = st['skins_' + g.id]; if (!sets || sets.length < 2) continue; rows.push(`<label class="hint figrow">${g.name} <select data-g="${g.id}">${sets.map(s => `<option value="${s.id}" ${st['skin_' + g.id] === s.id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>`); }
+  window._gwGame = null; mapWin = null; $('gwTitle').textContent = 'Figures (host/admin)'; $('gameWin').classList.remove('hidden');
+  $('gwBody').innerHTML = '<div class="hint">Changes the look of the pieces for everybody.</div>' + rows.join('');
+  $('gwBody').querySelectorAll('select').forEach(sel => sel.onchange = () => { client.send({ r: 'say', text: '/skin ' + sel.dataset.g + ' ' + sel.value }); sel.blur(); });
 }
 function itemCanvas(it) { const cv = document.createElement('canvas'); cv.width = cv.height = 32; cv.getContext('2d').drawImage(things.itemIcon(it.id, it.n), 0, 0); return cv; }
 function fillCell(el, it, from) {
@@ -248,12 +292,13 @@ function enterGame(sendFn) {
   $('start').classList.add('hidden'); $('game').classList.remove('hidden');
   const world = new World(things);
   client = new Client({ canvas: $('view'), things, names, world, send: sendFn, ui, font, extra }); window._client = client;
-  allGamesList = allGames(); gamesMeta = allGamesList.map(g => ({ id: g.id, name: g.name, reset: !g.noReset }));
+  allGamesList = allGames(); gamesMeta = allGamesList.map(g => ({ id: g.id, name: g.name, help: g.help, reset: !g.noReset, window: g.isCards ? 'table' : g.mapWindow ? 'map' : null }));
+  client.onTileChange(() => { if (mapWin) { clearTimeout(window._mwT); window._mwT = setTimeout(drawMapWindow, 30); } });
   minimap = new Minimap($('minimap'), client); setInterval(() => minimap.draw(), 100);
   $('mmIn').onclick = () => minimap.setZoom(minimap.zoom * 2); $('mmOut').onclick = () => minimap.setZoom(minimap.zoom / 2);
   $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.value; if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.target.blur(); e.preventDefault(); } if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });
   $('btnOutfit').onclick = () => openOutfitWindow(o => client.send({ r: 'outfit', outfit: o }));
-  $('gwClose').onclick = () => $('gameWin').classList.add('hidden');
+  $('gwClose').onclick = () => { $('gameWin').classList.add('hidden'); mapWin = null; if (window._gwGame && !window._gwSeated) client.send({ r: 'game', g: window._gwGame, a: 'leave' }); window._gwGame = null; };
   setupCreative();
   ui.chat('Welcome to the Tibia Arcade (v' + window.GAME_VERSION + ')! Type /help for commands.', '#e8c86a');
   if (params.get('note')) ui.chat(params.get('note'), '#888');
@@ -263,11 +308,11 @@ function enterGame(sendFn) {
 
 async function startHost() {
   $('btnHost').disabled = $('btnJoin').disabled = true; $('startErr').textContent = 'Starting room…';
-  const code = ($('hostCode').value || makeRoomCode()).toUpperCase().trim().replace(/[^A-Z0-9]/g, '') || makeRoomCode(); store.set('roomCode', code);
+  const code = ($('hostCode').value || makeRoomCode()).toUpperCase().trim().replace(/[^A-Z0-9]/g, '') || makeRoomCode(); store.set('roomCode', code); store.set('lastSession', { role: 'host', code });
   const hw = new World(things); hw.loadMap(map);
   const games = allGames(); games._ids = ids;
   host = new Host(hw, games, layout.spawn, layout, extra); window._host = host;
-  if ($('optContinue').checked && !$('contWrap').classList.contains('hidden')) { const s = readSave(code); if (s && !host.restore(s)) ui.chat('Saved room is for an older map – starting fresh.', '#ff8080'); }
+  if (params.get('cont') || ($('optContinue').checked && !$('contWrap').classList.contains('hidden'))) { const s = readSave(code); const r = s && host.restore(s); if (r === 'partial') ui.chat('The arcade map was updated, so the room starts fresh – your equipment, backpack and chips were kept.', '#e8c86a'); }
   const info = [];
   if (params.get('net') === 'bc') { await hostBC(code, c => host.attach(c)); info.push('Test mode (BC): ' + code); }
   else {
@@ -275,7 +320,7 @@ async function startHost() {
     catch (e) { info.push('<div class="err">Room code not available (' + (e.type || e.message) + '). Check internet/firewall' + (e.type === 'unavailable-id' ? ' – this code is already in use, choose another one' : '') + '.</div>'); }
     if ($('optWS').checked) {
       const port = parseInt($('optPort').value) || 7272;
-      try { await hostWS(port, c => host.attach(c)); info.push('<div style="margin-top:6px">Via IP (port ' + port + '):</div>' + localIPs().map(i => '<div>' + i + '</div>').join('') + '<div class="hint">Over the internet only with port forwarding (TCP ' + port + ') or a VPN like Radmin VPN.</div>'); }
+      try { await hostWS(port, c => host.attach(c)); info.push('<details style="margin-top:6px"><summary class="hint">Show IP (only needed if the room code does not work)</summary><div>Via IP (port ' + port + '):</div>' + localIPs().map(i => '<div>' + i + '</div>').join('') + '<div class="hint">Over the internet only with port forwarding (TCP ' + port + ') or a VPN like Radmin VPN.</div></details>'); }
       catch (e) { info.push('<div class="err">IP server on port ' + port + ' failed: ' + e.message + '</div>'); }
     }
   }
@@ -286,22 +331,51 @@ async function startHost() {
   window._saveRoom = () => writeSave(code, host.serialize());
   setInterval(() => window._saveRoom(), 20000);
   window.addEventListener('beforeunload', () => window._saveRoom());
+  liveUpdate({ auto: 'host', code, name: playerName(), cont: '1' });
+}
+// ---- live update: check GitHub while playing, restart into the new version and come back to the same room ----
+const VERSION_URL = 'https://raw.githubusercontent.com/AlexFrr/tibiahalle/main/game/version.json';
+let updateTarget = null, updateAvail = 0;
+function liveUpdate(auto) {
+  updateTarget = auto;
+  const check = async () => { try { const r = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' }); const v = (await r.json()).version; if (v > window.GAME_VERSION && v !== updateAvail) { updateAvail = v; showUpdateBanner(v); } } catch (e) { } };
+  setTimeout(check, 15000); setInterval(check, 120000);
+}
+function showUpdateBanner(v) {
+  let b = $('updBanner'); if (!b) { b = document.createElement('div'); b.id = 'updBanner'; document.body.appendChild(b); }
+  b.innerHTML = 'Update <b>v' + v + '</b> is available. <button id="updNow">Update now</button> <span class="hint">(restarts in a few seconds – you come back to the same room' + (host ? ', your friends get reconnected automatically' : '') + ')</span> <button id="updLater">Later</button>';
+  $('updNow').onclick = () => restartForUpdate(); $('updLater').onclick = () => b.remove();
+}
+window._restartForUpdate = () => restartForUpdate();
+function restartForUpdate() {
+  if (!updateTarget) return;
+  if (host) { try { window._saveRoom(); } catch (e) { } host.emit({ t: 'hostupdate', v: updateAvail }); }
+  if (typeof require !== 'function') { setTimeout(() => location.reload(), 300); return; }
+  try {
+    const cp = require('child_process'); const env = { ...process.env, TH_AUTO: JSON.stringify(updateTarget) }; delete env.TH_SHOT;
+    cp.spawn(process.execPath, window._relaunchArgs || [], { detached: true, stdio: 'ignore', env }).unref();
+  } catch (e) { ui.alert('Automatic restart failed – please close and start the game again. (' + e.message + ')'); return; }
+  setTimeout(() => window.close(), 400);
 }
 
 async function startJoin() {
   const target = $('joinCode').value.trim(); if (!target) throw new Error('Please enter a room code or an IP.');
-  store.set('lastJoin', target);
+  store.set('lastJoin', target); store.set('lastSession', { role: 'join', code: target });
   $('btnHost').disabled = $('btnJoin').disabled = true; $('startErr').textContent = 'Connecting…';
   const isIP = /^[\d.]+(:\d+)?$/.test(target) || target.includes('.') || target.includes(':') || target === 'localhost';
   conn = params.get('net') === 'bc' ? await joinBC(target) : isIP ? await joinWS(target) : await joinPeer(target);
   const cl = enterGame(m => conn.send(m));
   $('connInfo').innerHTML = 'Connected to ' + (isIP ? target : 'room <b>' + target.toUpperCase() + '</b>');
   conn.onmessage = msg => { if (msg.op) cl.onOp(msg.op); if (msg.ops) for (const op of msg.ops) cl.onOp(op); };
+  liveUpdate({ auto: 'join', code: target, name: playerName(), retry: '1' });
   conn.onclose = () => {
+    if (window._hostUpdating) { ui.chat('The host is updating – reconnecting automatically…', '#e8c86a'); setTimeout(restartForUpdate, 800); return; }
     ui.chat('Connection to the host was lost.', '#ff4040'); cl.flash('Connection lost.', '#ff4040');
     ui.confirm('The connection to the host was lost. Reconnect now?').then(ok => { if (!ok) return; const u = new URL(location.href); u.searchParams.set('auto', 'join'); u.searchParams.set('code', target); u.searchParams.set('name', playerName()); location.href = u.toString(); });
   };
   conn.send({ r: 'hello', v: window.GAME_VERSION, name: playerName(), outfit });
+  setInterval(() => { try { conn.send({ r: 'ping' }); } catch (e) { } }, 4000);
+  window.addEventListener('beforeunload', () => { try { conn.send({ r: 'bye' }); } catch (e) { } });
 }
 
 boot().catch(e => { $('loading').textContent = 'Error while loading: ' + e.message; console.error(e); });

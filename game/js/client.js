@@ -35,7 +35,10 @@ export class Client {
       case 'fx': this.effects.push({ x: op.x, y: op.y, e: op.e, start: performance.now() }); if (this.effects.length > 60) this.effects.shift(); break;
       case 'say': this.addText(op); if (op.name) this.ui.chat(op.name + ': ' + op.text, '#ffff00'); else this.ui.chat(op.text, op.color); break;
       case 'msg': this.status = { text: op.text, color: op.color, until: performance.now() + 3500 }; this.ui.chat(op.text, op.color); break;
-      case 'kick': this.ui.chat(op.text, '#ff4040'); this.ui.alert && this.ui.alert(op.text); break;
+      case 'hostupdate': window._hostUpdating = true; this.ui.chat('The host is installing update v' + op.v + ' – you will be reconnected automatically.', '#e8c86a'); break;
+      case 'kick':
+        if (/Version mismatch: host has v(\d+), you have v(\d+)/.test(op.text) && +RegExp.$1 > +RegExp.$2 && window._restartForUpdate) { this.ui.chat('The host already has v' + RegExp.$1 + ' – updating and reconnecting automatically…', '#e8c86a'); window._hostUpdating = true; setTimeout(window._restartForUpdate, 1000); break; }
+        this.ui.chat(op.text, '#ff4040'); this.ui.alert && this.ui.alert(op.text); break;
       case 'inv': this.inv = op.inv; this.ui.onInventory && this.ui.onInventory(this.inv); break;
       case 'game': this.ui.onGameState && this.ui.onGameState(op); break;
       default: this.world.apply(op);
@@ -53,9 +56,12 @@ export class Client {
   }
   // ---------- own movement ----------
   canStepNow() { const c = this.my; if (!c) return false; const w = c.walk; if (!w) return true; return performance.now() >= w.start + w.dur - 30; }
-  stepDur(d) { const base = this.world.settings.stepMs || STEP_MS; return d < 4 ? base : Math.round(base * (this.world.settings.diagonalFactor || 1.5)); }
+  stepDur(d) { const base = (this.world.settings.stepMs || STEP_MS) * ((this.my && this.my.spd) || 1); return d < 4 ? base : Math.round(base * (this.world.settings.diagonalFactor || 1.5)); }
   tryStep(d) {
-    const c = this.my; if (!c || !this.canStepNow()) return false;
+    const c = this.my; if (!c) return false;
+    if (c.auto) { if (d < 4 && d !== this._lastSteer) { this._lastSteer = d; this.send({ r: 'steer', dir: d }); } return true; }
+    if (c.frozen) return false;
+    if (!this.canStepNow()) return false;
     const nx = c.x + DXY[d][0], ny = c.y + DXY[d][1];
     const s = ++this.seq;
     if (this.world.walkable(nx, ny, this.me)) {
@@ -69,6 +75,7 @@ export class Client {
     const now = performance.now(); this._fc++; if (now - this._ft > 1000) { this.fps = this._fc; this._fc = 0; this._ft = now; }
     if (!this.my || this.ui.isTyping()) return;
     const d = this.currentKeyDir();
+    if (d < 0) this._lastSteer = -1;
     if (d >= 0) {
       this.path = [];
       if (this.keys.has('ControlLeft') || this.keys.has('ControlRight')) { if (d < 4 && this.my.dir !== d && !this.my.walk) { this.my.dir = d; this.send({ r: 'turn', dir: d }); } }
@@ -115,7 +122,7 @@ export class Client {
     const byTile = new Map();
     for (const c of this.world.creatures.values()) {
       let k = c.x + ',' + c.y;
-      if (c.walk && (now - c.walk.start) < c.walk.dur) { const dx = c.x - c.walk.fx, dy = c.y - c.walk.fy; if (dx < 0 || dy < 0) k = c.walk.fx + ',' + c.walk.fy; }
+      if (c.walk && (now - c.walk.start) < c.walk.dur) k = Math.max(c.x, c.walk.fx) + ',' + Math.max(c.y, c.walk.fy); // draw on the bottom-right tile of the move so later floors never cover it
       (byTile.get(k) || byTile.set(k, []).get(k)).push(c);
     }
     this.nameTags = []; this.countLabels = [];
@@ -129,7 +136,7 @@ export class Client {
         for (let k = 0; k < 3; k++) for (const it of order[k]) {
           if (it.u === dragU && (!it.n || it.n <= 1)) continue;
           th.drawItem(ctx, it.id, sx - elev, sy - elev, x, y, it.n, now);
-          if (it.n > 1 && th.attr(it.id).stackable) this.countLabels.push([sx - elev, sy - elev, it.n]);
+          if (it.n > 1 && !it.fix && th.attr(it.id).stackable) this.countLabels.push([sx - elev, sy - elev, it.n]);
           elev = Math.min(24, elev + (th.attr(it.id).elevation || 0));
         }
         const cs = byTile.get(x + ',' + y); if (cs) for (const c of cs) this.drawCreature(ctx, c, now, ox, oy, elev);
@@ -142,6 +149,7 @@ export class Client {
   }
   drawCreature(ctx, c, now, ox, oy, elev) {
     const [px, py] = this.creaturePos(c, now); const o = c.outfit; if (!o) return;
+    if (o.item) { this.things.drawItem(ctx, o.item, px + ox - elev, py + oy - elev, c.x, c.y, 1, now); if (c.id === this.me) this.nameTags.push({ c, x: px + ox + TILE / 2 - elev, y: py + oy - elev, mine: true }); return; }
     let walking = false, frame = 0;
     if (c.walk) { walking = true; const nf = this.things.walkFrames(o.mount || o.type); const p = Math.min(0.999, (now - c.walk.start) / c.walk.dur); frame = nf > 1 ? 1 + Math.floor(p * (nf - 1)) % (nf - 1) : 0; }
     const img = this.things.outfitCanvas(o, c.dir, walking, frame); if (!img) return;
@@ -189,11 +197,15 @@ export class Client {
   itemName(it) { const n = this.names[it.id] || 'an item'; return (it.n > 1 ? it.n + ' ' : '') + n; }
   look(x, y) {
     const t = this.world.tile(x, y); const c = this.world.creatureAt(x, y);
+    if (c && c.outfit && c.outfit.item && c.id !== this.me) { const s = 'You see ' + (this.names[c.outfit.item] || 'an object') + '.'; this.ui.chat(s, '#00ff00'); this.flash(s, '#00ff00'); return; }
     if (c) { const s = 'You see ' + c.name + (c.admin ? ' (Admin)' : '') + '.'; this.ui.chat(s, '#00ff00'); this.flash(s, '#00ff00'); return; }
     if (t && t.length) { const it = t[t.length - 1]; let s = 'You see ' + this.itemName(it) + '.'; if (this.ui.isAdmin()) s += ' [ID ' + (this.extra.c2s[it.id] || it.id) + ']'; if (it.text) s += ' It reads: "' + it.text.replace(/\n/g, ' / ') + '"'; this.ui.chat(s, '#00ff00'); this.flash(s.length > 90 ? s.slice(0, 90) + '…' : s, '#00ff00'); }
   }
   useAt(x, y) {
-    const it = this.world.topUsable(x, y); if (!it) return;
+    const cr = this.world.creatureAt(x, y); const it = this.world.topUsable(x, y);
+    const isLever = it && it.tag && it.tag.lever;
+    if (cr && cr.id !== this.me && !isLever) { this.send({ r: 'use', cid: cr.id, u: it ? it.u : undefined, x, y }); return; }
+    if (!it) return;
     if (it.tag && it.tag.lever && it.tag.lever.action === 'reset') { this.ui.confirm((it.text || 'Reset this game') + '?').then(ok => { if (ok) this.send({ r: 'use', u: it.u, x, y }); }); return; }
     this.send({ r: 'use', u: it.u, x, y });
   }

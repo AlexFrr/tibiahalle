@@ -4,4 +4,8 @@ import boards from './boards.js';
 import football from './football.js';
 import cards from './cards.js';
 import extra from './extra.js';
-export default function allGames() { return [ludo, ...boards, football, ...cards, ...extra]; }
+import casino from './casino.js';
+import quiz from './quiz.js';
+import outdoor from './outdoor.js';
+import prophunt from './prophunt.js';
+export default function allGames() { return [ludo, ...boards, football, ...cards, ...casino, ...quiz, ...extra, ...outdoor, ...prophunt]; }
