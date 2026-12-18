@@ -16,9 +16,9 @@ const params = new URLSearchParams(location.search);
 const SETTINGS_FILE = (() => { try { const path = window.require('path'), os = window.require('os'); return path.join(window.require('process').env.APPDATA || os.homedir(), 'TibiaHalle', 'settings.json'); } catch (e) { return null; } })();
 let fileStore = {}; try { if (SETTINGS_FILE) fileStore = JSON.parse(window.require('fs').readFileSync(SETTINGS_FILE, 'utf8')) || {}; } catch (e) { fileStore = {}; }
 let _fsT = null; const flushFile = () => { _fsT = null; try { const fs = window.require('fs'), path = window.require('path'); fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true }); fs.writeFileSync(SETTINGS_FILE, JSON.stringify(fileStore)); } catch (e) { } };
-const FILE_KEYS = new Set(['name', 'outfit2', 'lastSession', 'lastJoin', 'roomCode', 'autoRejoin', 'settings', 'sideCols', 'panelLayout', 'mmSize', 'gamesList', 'bigMapPos']);
+const FILE_KEYS = new Set(['updTry', 'name', 'outfit2', 'lastSession', 'lastJoin', 'roomCode', 'autoRejoin', 'settings', 'sideCols', 'panelLayout', 'mmSize', 'gamesList', 'bigMapPos']);
 const store = { get(k, d) { try { const v = localStorage.getItem('th_' + k); if (v !== null) return JSON.parse(v); } catch (e) { } return (k in fileStore) ? fileStore[k] : d; },
-  set(k, v) { try { localStorage.setItem('th_' + k, JSON.stringify(v)); } catch (e) { } if (SETTINGS_FILE && FILE_KEYS.has(k)) { fileStore[k] = v; if (k === 'name' || k === 'lastSession') flushFile(); else if (!_fsT) _fsT = setTimeout(flushFile, 500); } } };
+  set(k, v) { try { localStorage.setItem('th_' + k, JSON.stringify(v)); } catch (e) { } if (SETTINGS_FILE && FILE_KEYS.has(k)) { fileStore[k] = v; if (k === 'name' || k === 'lastSession' || k === 'updTry') flushFile(); else if (!_fsT) _fsT = setTimeout(flushFile, 500); } } };
 let things, names, ids, map, layout, outfits, extra, font, client, host = null, conn = null, minimap = null, gamesMeta = [];
 const settings = Object.assign({ showNames: true, showFps: false }, store.get('settings', {}));
 
@@ -46,6 +46,7 @@ async function boot() {
   $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
   setupOutfitWindow(); setupStart(); setupModals(); setupDraggable();
   if (!params.get('auto')) setupRejoin();
+  liveUpdate(null); // updates are found + installed automatically, also on the start screen
   if (params.get('auto') === 'host') { $('sName').value = params.get('name') || 'Host'; if (params.get('code')) $('hostCode').value = params.get('code'); if (params.get('fresh')) $('optContinue').checked = false; startHost().catch(err); }
   if (params.get('auto') === 'join') {
     $('sName').value = params.get('name') || 'Guest'; $('joinCode').value = params.get('code') || '';
@@ -470,6 +471,17 @@ async function latestRelease() {
   try { const base = sha ? 'https://raw.githubusercontent.com/' + REPO + '/' + sha : 'https://raw.githubusercontent.com/' + REPO + '/main';
     const r = await fetch(base + '/game/version.json?t=' + Date.now(), { cache: 'no-store' }); const v = (await r.json()).version; return { v, sha }; } catch (e) { return null; }
 }
+// new versions are installed automatically (no questions): short notice, then restart into the same room
+function autoInstall(L) {
+  if (window._installing) return;
+  const tr = store.get('updTry') || {}; if (tr.v === L.v && (tr.n || 0) >= 2) { if (updateAvail !== L.v) { updateAvail = L.v; if (!updateTarget) updateTarget = {}; showUpdateBanner(L.v); } return; } // failed twice: no restart loop, ask instead
+  store.set('updTry', { v: L.v, n: (tr.v === L.v ? tr.n || 0 : 0) + 1 });
+  window._installing = true; updateAvail = L.v;
+  if (!updateTarget) updateTarget = {};
+  let b = $('updBanner'); if (!b) { b = document.createElement('div'); b.id = 'updBanner'; document.body.appendChild(b); }
+  let n = 5; const tick = () => { b.innerHTML = 'Installing update <b>v' + L.v + '</b> in ' + n + 's – you come back to the same room automatically.'; if (n-- <= 0) { b.innerHTML = 'Installing update <b>v' + L.v + '</b>…'; restartForUpdate(L.sha); return; } setTimeout(tick, 1000); };
+  if (typeof ui !== 'undefined' && client) ui.chat('Update v' + L.v + ' found – installing automatically…', '#e8c86a'); tick();
+}
 async function forceUpdate() {
   ui.chat('Checking for updates…', '#e8c86a'); const L = await latestRelease();
   if (!L) { ui.chat('Could not reach the update server.', '#ff4040'); return; }
@@ -479,8 +491,9 @@ async function forceUpdate() {
 window._forceUpdate = forceUpdate;
 function liveUpdate(auto) {
   updateTarget = auto;
-  const check = async () => { const L = await latestRelease(); if (L && L.v > window.GAME_VERSION && L.v !== updateAvail) { updateAvail = L.v; showUpdateBanner(L.v); } };
-  setTimeout(check, 15000); setInterval(check, 90000);
+  if (window._updTimer) return; // one checker only
+  const check = async () => { if (window._installing) return; const L = await latestRelease(); if (L && L.v > window.GAME_VERSION) autoInstall(L); };
+  setTimeout(check, 8000); window._updTimer = setInterval(check, 60000);
 }
 function showUpdateBanner(v) {
   let b = $('updBanner'); if (!b) { b = document.createElement('div'); b.id = 'updBanner'; document.body.appendChild(b); }
