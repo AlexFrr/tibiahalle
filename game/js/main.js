@@ -426,7 +426,7 @@ function enterGame(sendFn) {
     // arrows, numpad and Ctrl still walk/turn while the chat has the focus (like Tibia)
     if (/^(Arrow|Numpad\d|Control)/.test(e.code)) { if (!/^Control/.test(e.code)) e.preventDefault(); return; }
     if (e.code === 'Space' && !e.target.value) { e.preventDefault(); return; } // empty chat: space = action key
-    if (e.key === 'Enter') { const t = e.target.value; if (t.trim() === '/update') forceUpdate(); else if (/^\/rules\b/i.test(t.trim())) showRules(t.trim().slice(6).trim() || (window._gwGame || (mapWin && mapWin.id) || 'ludo')); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.preventDefault(); }
+    if (e.key === 'Enter') { const t = e.target.value; if (t.trim() === '/update') forceUpdate(); else if (t.trim() === '/resync') { if (window._resync) window._resync(); } else if (/^\/rules\b/i.test(t.trim())) showRules(t.trim().slice(6).trim() || (window._gwGame || (mapWin && mapWin.id) || 'ludo')); else if (t.trim()) client.send({ r: 'say', text: t }); e.target.value = ''; e.preventDefault(); }
     if (e.key === 'Escape') { e.target.value = ''; }
     e.stopPropagation(); });
   // keep the chat line focused (clicking the map etc. must not steal it)
@@ -531,7 +531,7 @@ async function startJoin() {
   const isIP = /^[\d.]+(:\d+)?$/.test(target) || target.includes('.') || target.includes(':') || target === 'localhost';
   conn = params.get('net') === 'bc' ? await joinBC(target) : isIP ? await joinWS(target) : params.get('net') === 'relay' ? await joinRelay(target) : await joinRoom(target, s => { $('startErr').textContent = s; });
   const cl = enterGame(m => conn.send(m));
-  $('connInfo').innerHTML = 'Connected to ' + (isIP ? target : 'room <b>' + target.toUpperCase() + '</b>');
+  $('connInfo').innerHTML = 'Connected to ' + (isIP ? target : 'room <b>' + target.toUpperCase() + '</b>') + (conn.relay ? ' <span class="hint">(via relay)</span>' : '') + '<div><button id="btnResync" title="Something looks different than for the others? Load everything again from the host.">Resync</button></div>'; setTimeout(() => { const b = $('btnResync'); if (b) b.onclick = () => window._resync && window._resync(); }, 0);
   conn.onmessage = msg => { if (msg.op) cl.onOp(msg.op); if (msg.ops) for (const op of msg.ops) cl.onOp(op); };
   liveUpdate({ auto: 'join', code: target, name: playerName(), retry: '1' });
   conn.onclose = () => {
@@ -540,6 +540,9 @@ async function startJoin() {
     ui.confirm('The connection to the host was lost. Reconnect now?').then(ok => { if (!ok) return; const u = new URL(location.href); u.searchParams.set('auto', 'join'); u.searchParams.set('code', target); u.searchParams.set('name', playerName()); location.href = u.toString(); });
   };
   conn.send({ r: 'hello', v: window.GAME_VERSION, name: playerName(), outfit });
+  // a message got lost on the way (relay) -> load the whole state again so everybody sees the same board
+  let lastGap = 0; conn.ongap = () => { if (Date.now() - lastGap < 3000) return; lastGap = Date.now(); conn.send({ r: 'resnap' }); };
+  window._resync = () => { conn.send({ r: 'resnap' }); ui.chat('Reloading everything from the host…', '#e8c86a'); };
   // the map did not arrive (e.g. a slow relay) -> ask the host again
   window._gotSnap = false; let snapTries = 0; const snapCheck = setInterval(() => { if (window._gotSnap || conn._closed) { clearInterval(snapCheck); return; } if (++snapTries > 6) { clearInterval(snapCheck); ui.chat('The map could not be loaded from the host – please rejoin.', '#ff4040'); return; } ui.chat('Loading the map from the host…', '#e8c86a'); conn.send({ r: 'resnap' }); }, 8000);
   setInterval(() => { try { conn.send({ r: 'ping' }); } catch (e) { } }, 4000);

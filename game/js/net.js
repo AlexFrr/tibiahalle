@@ -156,15 +156,17 @@ export async function hostRelay(code, onConn, onStatus) {
     let cl; try { cl = await mqttConnect(url); } catch (e) { return; } clients.push(cl); n++;
     const peers = new Map(); // cid -> {c, re}
     cl.subscribe(cr.topic + '/h/+', { qos: 1 });
-    cl.on('message', async (topic, buf) => {
+    let chain = Promise.resolve(); // decrypt/unzip are async: keep the original order!
+    cl.on('message', (topic, buf) => { chain = chain.then(() => onMsg(topic, buf)).catch(e => console.error(e)); });
+    const onMsg = async (topic, buf) => {
       const cid = topic.split('/').pop(); let p = peers.get(cid); if (!p) { p = { re: reassembler(), c: null }; peers.set(cid, p); }
       const bytes = p.re(buf); if (!bytes) return; let m; try { m = await cr.dec(bytes); } catch (e) { return; }
       if (m.__hello) { if (p.c && !p.c._closed) { p.c._closed = true; p.c.onclose(); } const send = sender(cl, cr.topic + '/c/' + cid, cr);
-        const c = wrapConn(o => send({ d: o }), () => { send({ __bye: 1 }); }); p.c = c; send({ __ack: 1 }); onConn(c); return; }
+        let n = 0; const c = wrapConn(o => send({ d: o, n: ++n }), () => { send({ __bye: 1 }); }); p.c = c; send({ __ack: 1 }); onConn(c); return; }
       if (!p.c || p.c._closed) return;
       if (m.__bye) { p.c._closed = true; p.c.onclose(); peers.delete(cid); return; }
       if ('d' in m) try { p.c.onmessage(m.d); } catch (e) { console.error(e); }
-    });
+    };
   }));
   if (!n) { onStatus && onStatus('Relay fallback not available (only direct connections possible).'); return { stop() { } }; }
   return { stop() { for (const c of clients) try { c.end(true); } catch (e) { } } };
@@ -177,13 +179,15 @@ export async function joinRelay(code) {
       const re = reassembler(); const send = sender(cl, cr.topic + '/h/' + cid, cr); let c = null;
       const t = setTimeout(() => resolve(null), 9000);
       cl.subscribe(cr.topic + '/c/' + cid, { qos: 1 }, () => send({ __hello: 1 }));
-      cl.on('message', async (topic, buf) => {
+      let chain = Promise.resolve(), expect = 1;
+      cl.on('message', (topic, buf) => { chain = chain.then(() => onMsg(topic, buf)).catch(e => console.error(e)); });
+      const onMsg = async (topic, buf) => {
         const bytes = re(buf); if (!bytes) return; let m; try { m = await cr.dec(bytes); } catch (e) { return; }
         if (m.__ack && !c) { clearTimeout(t); c = wrapConn(o => send({ d: o }), () => { send({ __bye: 1 }); setTimeout(() => { try { cl.end(true); } catch (e) { } }, 300); }); c.relay = true; resolve(c); return; }
         if (!c) return;
         if (m.__bye) { if (!c._closed) { c._closed = true; c.onclose(); } return; }
-        if ('d' in m) try { c.onmessage(m.d); } catch (e) { console.error(e); }
-      });
+        if ('d' in m) { if (m.n) { if (m.n > expect && c.ongap) c.ongap(); expect = m.n + 1; } try { c.onmessage(m.d); } catch (e) { console.error(e); } }
+      };
     });
     if (ok) { window.addEventListener('beforeunload', () => ok.close()); return ok; }
     try { cl.end(true); } catch (e) { }
