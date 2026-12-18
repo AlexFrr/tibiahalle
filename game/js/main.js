@@ -289,7 +289,10 @@ async function startJoin() {
   const cl = enterGame(m => conn.send(m));
   $('connInfo').innerHTML = 'Connected to ' + (isIP ? target : 'room <b>' + target.toUpperCase() + '</b>');
   conn.onmessage = msg => { if (msg.op) cl.onOp(msg.op); if (msg.ops) for (const op of msg.ops) cl.onOp(op); };
-  conn.onclose = () => { ui.chat('Connection to the host was lost. Restart the game to reconnect.', '#ff4040'); cl.flash('Connection lost.', '#ff4040'); };
+  conn.onclose = () => {
+    ui.chat('Connection to the host was lost.', '#ff4040'); cl.flash('Connection lost.', '#ff4040');
+    ui.confirm('The connection to the host was lost. Reconnect now?').then(ok => { if (!ok) return; const u = new URL(location.href); u.searchParams.set('auto', 'join'); u.searchParams.set('code', target); u.searchParams.set('name', playerName()); location.href = u.toString(); });
+  };
   conn.send({ r: 'hello', v: window.GAME_VERSION, name: playerName(), outfit });
 }
 
