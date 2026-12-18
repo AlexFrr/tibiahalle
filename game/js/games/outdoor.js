@@ -160,7 +160,8 @@ export const race = {
   },
   speed(host, c, x, y) {
     let s = 1; if (c._boost && Date.now() < c._boost) s = 0.55; if (this.mud.has(x + ',' + y)) s *= 1.9;
-    if ((c.spd || 1) !== s) host.setFlag(c.id, 'spd', s === 1 ? null : s);
+    if (!this.onTrack(x, y)) s = null; // back in the overworld
+    if ((c.spd || null) !== s) host.setFlag(c.id, 'spd', s); // always set while racing -> race speed does not depend on the overworld speed
   },
   onStep(host, c, x, y) {
     if (!this.onTrack(x, y) && !c.spd) return;

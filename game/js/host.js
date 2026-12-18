@@ -1,7 +1,8 @@
 // Host = referee. Validates every action and distributes changes to everyone.
 import { DXY, lookDir } from './world.js';
 
-export const STEP_MS = 100; // GM speed for everybody (was 260)
+export const STEP_MS = 45; // overworld walking speed (ms per field)
+export const GAME_STEP_MS = 100; // speed inside games that control it (race etc.) – not affected by the overworld speed // GM speed for everybody (was 260)
 const COLORS = { white: '#ffffff', green: '#00ee00', orange: '#f6a731', red: '#ff4040', blue: '#9f9dfd', yellow: '#ffff00' };
 export const SLOTS = ['head', 'neck', 'back', 'body', 'right', 'left', 'legs', 'feet', 'ring', 'ammo'];
 const RANGE = 9;
@@ -14,7 +15,7 @@ export class Host {
     this.savedInvs = {}; // name -> inventory (persistence)
     this.savedPos = {}; // name -> [x, y]
     this.hb = setInterval(() => { const now = Date.now(); for (const [pid, c] of [...this.conns]) if (c._seen && now - c._seen > 15000) { try { c.close(); } catch (e) { } if (!c._closed) { c._closed = true; c.onclose(); } } }, 4000);
-    world.settings.stepMs = STEP_MS; world.settings.diagonalFactor = 1.5;
+    world.settings.stepMs = STEP_MS; world.settings.speedV2 = true; world.settings.diagonalFactor = 1.5;
     for (const g of games) g.setup && g.setup(this);
     this.baseline = new Map(); for (const [k, t] of world.tiles) this.baseline.set(k, t.map(i => JSON.parse(JSON.stringify(i))));
   }
@@ -227,13 +228,13 @@ export class Host {
         if (c.auto) { if (d < 4) for (const g of this.games) if (g.onSteer && g.onSteer(this, c, d)) break; return; }
         if (c.frozen) { this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, seq: m.seq }, pid); return; }
         const now = performance.now();
-        if (now < (c.nextMove || 0) - Math.max(90, 2 * ((this.world.settings.stepMs || STEP_MS) * (c.spd || 1)))) { this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, seq: m.seq }, pid); return; }
+        if (now < (c.nextMove || 0) - Math.max(90, 2 * (c.spd ? GAME_STEP_MS * c.spd : (this.world.settings.stepMs || STEP_MS)))) { this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, seq: m.seq }, pid); return; }
         const nx = c.x + DXY[d][0], ny = c.y + DXY[d][1];
         for (const g of this.games) if (g.onBump && g.onBump(this, c, nx, ny, d)) break;
         let veto = false; for (const g of this.games) if (g.canStep && g.canStep(this, c, nx, ny) === false) { veto = true; break; }
         if (veto || !this.world.walkable(nx, ny, pid)) { this.emit({ t: 'turn', id: pid, dir: lookDir(d) }); this.emit({ t: 'pos', id: pid, x: c.x, y: c.y, dir: lookDir(d), seq: m.seq }, pid); return; }
         this.autoDoor(nx, ny);
-        const base = (this.world.settings.stepMs || STEP_MS) * (c.spd || 1); const dur = Math.round(d < 4 ? base : base * (this.world.settings.diagonalFactor || 1.5));
+        const base = c.spd ? GAME_STEP_MS * c.spd : (this.world.settings.stepMs || STEP_MS); const dur = Math.round(d < 4 ? base : base * (this.world.settings.diagonalFactor || 1.5));
         c.nextMove = Math.max(now, c.nextMove || 0) + dur;
         this.emit({ t: 'step', id: pid, x: nx, y: ny, dir: lookDir(d), dur, seq: m.seq });
         for (const g of this.games) g.onStep && g.onStep(this, c, nx, ny);
@@ -340,7 +341,7 @@ export class Host {
         this.handleMove(c.id, c, { from: { k: 'new', id }, to: { k: 'map', x: tx, y: ty }, count: parseInt(cnt) || 1 });
         this.effect(tx, ty, 13); return;
       }
-      case 'speed': { if (needAdmin()) return; const v = Math.max(80, Math.min(1000, parseInt(parts[0]) || STEP_MS)); this.emit({ t: 'setting', k: 'stepMs', v }); this.emit({ t: 'setting', k: 'stepMsSet', v: true }); this.msgAll('Walking speed: ' + v + ' ms per step.', 'green'); return; }
+      case 'speed': { if (needAdmin()) return; const v = Math.max(30, Math.min(1000, parseInt(parts[0]) || STEP_MS)); this.emit({ t: 'setting', k: 'stepMs', v }); this.emit({ t: 'setting', k: 'stepMsSet', v: true }); this.msgAll('Walking speed: ' + v + ' ms per step.', 'green'); return; }
       case 'tibiarange': { if (needAdmin()) return; const v = !this.world.settings.tibiaRange; this.emit({ t: 'setting', k: 'tibiaRange', v }); this.msgAll('Tibia rules for moving/pushing (must stand next to it): ' + (v ? 'ON' : 'OFF'), 'green'); return; }
       case 'skin': case 'figures': {
         const g = this.gameByName(parts[0]); if (!g || !g.skinSets) { this.msg(c.id, 'Games with figure sets: ' + this.games.filter(x => x.skinSets).map(x => x.id).join(', '), 'red'); return; }
@@ -372,7 +373,7 @@ export class Host {
     this.savedInvs = s.invs || {}; this.world.nextUid = Math.max(this.world.nextUid, maxU + 1);
     if (s.mapVersion !== window.MAP_VERSION) { for (const g of this.games) if (g.loadState && g.keepOnMapChange && s.games && s.games[g.id]) { try { g.loadState(this, s.games[g.id]); } catch (e) { } } return 'partial'; }
     this.savedPos = s.pos || {};
-    this.world.tiles = new Map(s.tiles); this.world.nextUid = Math.max(this.world.nextUid, s.nextUid || 0); Object.assign(this.world.settings, s.settings || {}); if (!this.world.settings.stepMsSet) this.world.settings.stepMs = STEP_MS; // old saves must not slow everybody down
+    this.world.tiles = new Map(s.tiles); this.world.nextUid = Math.max(this.world.nextUid, s.nextUid || 0); Object.assign(this.world.settings, s.settings || {}); if (!this.world.settings.speedV2) { this.world.settings.stepMsSet = false; this.world.settings.speedV2 = true; } if (!this.world.settings.stepMsSet) this.world.settings.stepMs = STEP_MS; // old saves must not slow everybody down
     for (const g of this.games) if (g.loadState && s.games && s.games[g.id]) { try { g.loadState(this, s.games[g.id]); } catch (e) { console.error(e); } }
     // old saves: reversi used the small mill stones -> bigger centred reversi stones
     for (const t of this.world.tiles.values()) for (const i of t) if (i.tag && i.tag.zone === 'reversi') { if (i.id === 100041) i.id = 100045; else if (i.id === 100042) i.id = 100046; }

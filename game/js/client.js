@@ -1,7 +1,7 @@
 // Client: rendering, input, prediction of own movement, drag & drop (map, inventory, creative)
 import { TILE } from './tibia.js';
 import { DXY, lookDir, findPath } from './world.js';
-import { STEP_MS } from './host.js';
+import { STEP_MS, GAME_STEP_MS } from './host.js';
 
 export const VIEW_W = 15, VIEW_H = 11;
 const KEYDIR = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, // like Tibia: letters always go to the chat
@@ -59,7 +59,7 @@ export class Client {
   }
   // ---------- own movement ----------
   canStepNow() { const c = this.my; if (!c) return false; const w = c.walk; if (!w) return true; return performance.now() >= w.start + w.dur - 8; }
-  stepDur(d) { const base = (this.world.settings.stepMs || STEP_MS) * ((this.my && this.my.spd) || 1); return d < 4 ? base : Math.round(base * (this.world.settings.diagonalFactor || 1.5)); }
+  stepDur(d) { const sp = this.my && this.my.spd; const base = sp ? GAME_STEP_MS * sp : (this.world.settings.stepMs || STEP_MS); return d < 4 ? base : Math.round(base * (this.world.settings.diagonalFactor || 1.5)); }
   tryStep(d) {
     const c = this.my; if (!c) return false;
     if (c.auto) { if (d < 4 && d !== this._lastSteer) { this._lastSteer = d; this.send({ r: 'steer', dir: d }); } return true; }

@@ -99,7 +99,7 @@ export const RULES = {
 • Fishing duel lever: first to 10 fish wins.`,
   maze: `Maze race: pull the lever at the entrance. The first one who reaches the treasure chest wins. Every round has a new maze.`,
   race: `Race track: pull the lever to start. Drive 2 laps around the track through all checkpoints.
-• Mud slows you down, energy fields give a boost. First over the finish line wins.`,
+• Everybody drives at the same race speed (the overworld walking speed does not count here). Mud slows you down, energy fields give a boost. First over the finish line wins.`,
   snake: `Snake / Tron: you move by yourself, steer with the arrow keys.
 • Tron mode: you leave an endless trail – whoever hits a trail or wall is out.
 • Snake mode: eat apples to grow. Last one alive wins.`,
