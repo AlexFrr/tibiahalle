@@ -25,7 +25,7 @@ export class Client {
   // ---------- messages from the host ----------
   onOp(op) {
     switch (op.t) {
-      case 'snap': this.world.loadSnapshot(op.s); this.me = op.you; this.pending.clear(); this.path = []; this.ui.onSnapshot && this.ui.onSnapshot(); break;
+      case 'snap': window._gotSnap = true; this.world.loadSnapshot(op.s); this.me = op.you; this.pending.clear(); this.path = []; this.ui.onSnapshot && this.ui.onSnapshot(); break;
       case 'step':
         if (op.id === this.me && op.seq !== undefined && this.pending.has(op.seq)) { this.pending.delete(op.seq); break; }
         this.world.apply(op); break;

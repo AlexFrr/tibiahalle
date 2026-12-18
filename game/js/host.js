@@ -56,6 +56,7 @@ export class Host {
     conn.onmessage = m => {
       conn._seen = Date.now();
       if (m && m.r === 'ping') return;
+      if (m && m.r === 'resnap' && pid !== null) { this.sendSnap(pid); return; }
       if (m && m.r === 'bye') { if (!conn._closed) { conn._closed = true; conn.onclose(); } return; }
       if (pid === null) {
         if (!m || m.r !== 'hello') return;

@@ -539,6 +539,8 @@ async function startJoin() {
     ui.confirm('The connection to the host was lost. Reconnect now?').then(ok => { if (!ok) return; const u = new URL(location.href); u.searchParams.set('auto', 'join'); u.searchParams.set('code', target); u.searchParams.set('name', playerName()); location.href = u.toString(); });
   };
   conn.send({ r: 'hello', v: window.GAME_VERSION, name: playerName(), outfit });
+  // the map did not arrive (e.g. a slow relay) -> ask the host again
+  window._gotSnap = false; let snapTries = 0; const snapCheck = setInterval(() => { if (window._gotSnap || conn._closed) { clearInterval(snapCheck); return; } if (++snapTries > 6) { clearInterval(snapCheck); ui.chat('The map could not be loaded from the host – please rejoin.', '#ff4040'); return; } ui.chat('Loading the map from the host…', '#e8c86a'); conn.send({ r: 'resnap' }); }, 8000);
   setInterval(() => { try { conn.send({ r: 'ping' }); } catch (e) { } }, 4000);
   window.addEventListener('beforeunload', () => { try { conn.send({ r: 'bye' }); } catch (e) { } });
 }

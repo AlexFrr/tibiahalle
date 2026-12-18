@@ -115,13 +115,16 @@ async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-25
 const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
 async function roomCrypto(code) {
   code = code.toUpperCase().trim();
-  const topic = 'thalle1/' + hex(await sha('topic|' + code)).slice(0, 32);
+  const topic = 'thalle2/' + hex(await sha('topic|' + code)).slice(0, 32);
   const key = await crypto.subtle.importKey('raw', await sha('key|tibiahalle|' + code), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const enc = async obj => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(obj)))); const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out; };
-  const dec = async b => { const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)); return JSON.parse(td.decode(pt)); };
+  // compressed (the map snapshot shrinks from ~1.5 MB to ~100 KB), then encrypted
+  const enc = async obj => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await zip(te.encode(JSON.stringify(obj))))); const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out; };
+  const dec = async b => { const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)); return JSON.parse(td.decode(await unzip(new Uint8Array(pt)))); };
   return { topic, enc, dec };
 }
-const CHUNK = 48000;
+async function pipe(bytes, stream) { const out = new Response(new Blob([bytes]).stream().pipeThrough(stream)); return new Uint8Array(await out.arrayBuffer()); }
+const zip = b => pipe(b, new CompressionStream('deflate-raw')), unzip = b => pipe(b, new DecompressionStream('deflate-raw'));
+const CHUNK = 32000;
 // framing: [0] + data  |  [1] + id(4) + idx(2) + total(2) + data
 function frames(bytes) {
   if (bytes.length <= CHUNK) { const f = new Uint8Array(bytes.length + 1); f[0] = 0; f.set(bytes, 1); return [f]; }
@@ -138,7 +141,7 @@ function reassembler() {
     parts.delete(id); const len = e.arr.reduce((s, a) => s + a.length, 0); const out = new Uint8Array(len); let o = 0; for (const a of e.arr) { out.set(a, o); o += a.length; } return out; };
 }
 // an ordered async sender per peer (encryption is async, order must be kept)
-function sender(client, topic, cr) { let q = Promise.resolve(); return obj => { q = q.then(async () => { const b = await cr.enc(obj); for (const f of frames(b)) client.publish(topic, f, { qos: 1 }); }).catch(e => console.error(e)); }; }
+function sender(client, topic, cr) { let q = Promise.resolve(); return obj => { q = q.then(async () => { const b = await cr.enc(obj); const fs = frames(b); for (let i = 0; i < fs.length; i++) { client.publish(topic, fs[i], { qos: 1 }); if (fs.length > 1) await new Promise(r => setTimeout(r, 25)); } }).catch(e => console.error(e)); }; }
 function mqttConnect(url, timeout = 7000) {
   return new Promise((resolve, reject) => {
     if (!window.mqtt) { reject(new Error('relay library missing')); return; }
