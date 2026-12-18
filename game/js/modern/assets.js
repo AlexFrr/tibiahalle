@@ -61,6 +61,8 @@ export class Modern {
     const key = kind + id; if (this.parsed.has(key)) return this.parsed.get(key);
     let a = null;
     const p = this.packs.get(key);
+    if (p && p.lazy) { p.lazy = false; p.loading = (p.atlas ? this.addAtlas(p.atlas, p.cells || {}) : this.addSprites(p.sprites)).then(() => { p.loading = null; this.parsed.delete(key); if (this.onLoaded) this.onLoaded(kind, id); }); return null; }
+    if (p && p.loading) return null;
     if (p) a = p.a; else if (this.local) { const r = this.raw[kind].get(id); if (r) a = parseAppearance(r); } else this.ask(kind, id);
     if (a) this.parsed.set(key, a); return a;
   }
@@ -95,19 +97,20 @@ export class Modern {
   async loadPackFiles(dataDir) {
     if (!window.require) return 0; const fs = window.require('fs'), path = window.require('path'); let n = 0;
     let exeDir = null; try { exeDir = path.dirname(window.require('process').execPath); } catch (e) { }
-    for (const file of [dataDir && path.join(dataDir, 'modern-pack.json'), exeDir && path.join(exeDir, 'modern-pack.json'), this.cachePath()]) {
+    const files = []; for (const d of [dataDir, exeDir]) if (d) for (const f of ['modern-pack.json', 'modern-outfits.json']) files.push(path.join(d, f)); files.push(this.cachePath());
+    for (const file of files) {
       try { if (!file || !fs.existsSync(file)) continue; const P = JSON.parse(fs.readFileSync(file, 'utf8'));
-        for (const [kind, key] of [['item', 'items'], ['outfit', 'outfits']]) for (const [id, e] of Object.entries(P[key] || {})) { if (this.packs.has(kind + id)) continue; await this.receivePack({ kind, id: +id, a: e.a, sprites: e.sprites }, true); n++; } } catch (e) { console.warn('pack', file, e); }
+        for (const [kind, key] of [['item', 'items'], ['outfit', 'outfits']]) for (const [id, e] of Object.entries(P[key] || {})) { if (this.packs.has(kind + id)) continue; this.packs.set(kind + id, { kind, id: +id, a: e.a, atlas: e.atlas, cells: e.cells, sprites: e.sprites, lazy: true }); n++; } } catch (e) { console.warn('pack', file, e); }
     }
     return n;
   }
   saveToCache(p) {
     try { const fs = window.require('fs'), path = window.require('path'); const f = this.cachePath(); let P = { v: 1, items: {}, outfits: {} }; try { P = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { }
-      P[p.kind === 'item' ? 'items' : 'outfits'][p.id] = { a: p.a, sprites: p.sprites }; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(P)); } catch (e) { }
+      P[p.kind === 'item' ? 'items' : 'outfits'][p.id] = p.atlas ? { a: p.a, atlas: p.atlas, cells: p.cells } : { a: p.a, sprites: p.sprites }; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(P)); } catch (e) { }
   }
   hasAny() { return this.local || this.packs.size > 0; }
   makePack(kind, id) {
-    const pk = this.packs.get(kind + id); if (pk && pk.sprites && Object.keys(pk.sprites).length) return pk;
+    const pk = this.packs.get(kind + id); if (pk && (pk.atlas || (pk.sprites && Object.keys(pk.sprites).length))) return { kind, id, a: pk.a, atlas: pk.atlas, cells: pk.cells, sprites: pk.sprites };
     const a = this.appearance(kind, id); if (!a) return null;
     const sids = new Set(); for (const g of a.groups) for (const s of g.spr) sids.add(s);
     const sprites = {}; for (const s of sids) { const c = this.sprite(s); if (c) sprites[s] = c.toDataURL('image/png'); }
@@ -116,10 +119,14 @@ export class Modern {
   addSprites(sprites) {
     return Promise.all(Object.entries(sprites || {}).map(([sid, url]) => new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); c._img = x.getImageData(0, 0, c.width, c.height); this.sprites.set(+sid, c); res(); }; im.onerror = res; im.src = url; })));
   }
+  addAtlas(atlas, cells) {
+    return new Promise(res => { const im = new Image(); im.onload = () => { for (const [sid, [x, y, w, h]] of Object.entries(cells)) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, x, y, w, h, 0, 0, w, h); c._img = g.getImageData(0, 0, w, h); this.sprites.set(+sid, c); } res(); }; im.onerror = res; im.src = atlas; });
+  }
   async receivePack(p, fromFile) {
     if (!p || !p.a) return; const key = p.kind + p.id;
-    if (!fromFile && p.sprites && Object.keys(p.sprites).length && window.require) this.saveToCache(p);
+    if (!fromFile && window.require && (p.atlas || (p.sprites && Object.keys(p.sprites).length))) this.saveToCache(p);
+    if (p.atlas) await this.addAtlas(p.atlas, p.cells || {});
     await Promise.all(Object.entries(p.sprites || {}).map(([sid, url]) => new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); c._img = x.getImageData(0, 0, c.width, c.height); this.sprites.set(+sid, c); res(); }; im.onerror = res; im.src = url; })));
-    this.packs.set(key, p); this.parsed.delete(key); this.missing.delete(key); this.waiting.delete(key); if (this.onLoaded) this.onLoaded(p.kind, p.id);
+    this.packs.set(key, { kind: p.kind, id: p.id, a: p.a, atlas: p.atlas, cells: p.cells, sprites: p.sprites }); this.parsed.delete(key); this.missing.delete(key); this.waiting.delete(key); if (this.onLoaded) this.onLoaded(p.kind, p.id);
   }
 }

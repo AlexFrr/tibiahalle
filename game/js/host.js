@@ -263,10 +263,11 @@ export class Host {
       case 'outfit': { for (const g of this.games) if (g.onOutfit && g.onOutfit(this, c)) return; const name = undefined; this.emit({ t: 'outfit', id: pid, outfit: this.cleanOutfit(m.outfit), name }); this.effect(c.x, c.y, 13); break; }
       case 'asset': {
         if (!this.modern || !['item', 'outfit'].includes(m.kind)) return; const id = m.id | 0;
-        const p = this.modern.makePack(m.kind, id); if (!p) { this.emit({ t: 'asset', p: { kind: m.kind, id, a: null } }, pid); return; }
-        let part = {}, size = 0; const flush = () => { if (size) this.emit({ t: 'assetpart', key: m.kind + id, sprites: part }, pid); part = {}; size = 0; };
-        for (const [sid, url] of Object.entries(p.sprites)) { if (size + url.length > 150000) flush(); part[sid] = url; size += url.length; }
-        flush(); this.emit({ t: 'asset', p: { kind: p.kind, id: p.id, a: p.a } }, pid); return;
+        const p = this.modern.makePack(m.kind, id); const key = m.kind + id;
+        if (!p) { this.emit({ t: 'asset', key, n: 0, miss: true, kind: m.kind, id }, pid); return; }
+        const str = JSON.stringify(p); const n = Math.ceil(str.length / 120000);
+        for (let i = 0; i < n; i++) this.emit({ t: 'assetpart', key, i, n, s: str.slice(i * 120000, (i + 1) * 120000) }, pid);
+        return;
       }
       case 'act': { for (const g of this.games) if (g.onAct && g.onAct(this, c)) return; break; }
       case 'game': for (const g of this.games) if (g.id === m.g && g.onAction) { g.onAction(this, c, m); break; } break;

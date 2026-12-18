@@ -32,9 +32,8 @@ async function boot() {
   await modern.loadPackFiles(window.DATA_DIR);
   modernLocal = params.get('modern') ? modern.tryLoadLocal(params.get('modern')) : false;
   modern.onLoaded = () => { things.outfitCache.clear(); things.modernT.clear(); };
-  const RETRO = [['Retro Warrior', 962, 963], ['Retro Summoner', 964, 965], ['Retro Noble', 966, 967], ['Retro Mage', 968, 969], ['Retro Knight', 970, 971], ['Retro Hunter', 972, 973], ['Retro Citizen', 974, 975]];
   outfits = (await loadJSON('assets/outfits.json'));
-  for (const [name, m, f] of RETRO) if (!outfits.some(o => o.m === m)) outfits.push({ name, m, f, modern: true });
+  try { for (const o of await loadJSON('assets/outfits-modern.json')) if (!outfits.some(x => x.name === o.name)) outfits.push({ ...o, modern: true }); } catch (e) { }
   outfits = outfits.filter(o => things.dat.outfit.has(o.m || o.f) || o.modern);
   font = new BitmapFont(await loadImage('assets/otc/verdana-11px-rounded_cp1252.png'), { glyph: 16, yOffset: -2, spacingX: -1, spaceWidth: 4 });
   $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
@@ -368,7 +367,7 @@ function restartForUpdate() {
   if (typeof require !== 'function') { setTimeout(() => location.reload(), 300); return; }
   try {
     const cp = require('child_process'); const env = { ...process.env, TH_AUTO: JSON.stringify(updateTarget) }; delete env.TH_SHOT;
-    cp.spawn(process.execPath, window._relaunchArgs || [], { detached: true, stdio: 'ignore', env }).unref();
+    cp.spawn(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, window._relaunchArgs || [], { detached: true, stdio: 'ignore', env }).unref();
   } catch (e) { ui.alert('Automatic restart failed – please close and start the game again. (' + e.message + ')'); return; }
   setTimeout(() => window.close(), 400);
 }
